@@ -1,7 +1,7 @@
 'use client';
 
 import { Rich } from '@/components/tasks/ui';
-import { layoutSheet, hasSolutionText, type PrintItem } from '@/lib/quiz/printSheet';
+import { layoutSheet, hasSolutionText, type PrintItem, type SheetLayout } from '@/lib/quiz/printSheet';
 import { todayLabel } from './QuizSheetParts';
 import OptText from '@/components/OptText';
 
@@ -10,15 +10,19 @@ import OptText from '@/components/OptText';
  * premešanim listom se lahko razlikujejo. Izbirna vprašanja: samo vprašanje, odgovori in označen pravilni odgovor.
  * Ne prikaže nič, če nobena postavka nima rešitve.
  */
-export default function SolutionsPage({ items, title, halves }: { items: PrintItem[]; title: string; halves?: boolean }) {
+export default function SolutionsPage({ items, title, halves, layout, variant }: {
+  items: PrintItem[]; title: string; halves?: boolean;
+  /** razpored verzije A / B (številke in črke kot na listu te verzije) */
+  layout?: SheetLayout; variant?: string;
+}) {
   if (!items.some(hasSolutionText)) return null;
-  const base = layoutSheet(items, null);
+  const base = layout ?? layoutSheet(items, null);
   const all = [...base.choice, ...base.free];
   const snippet = (p: string) => { const t = p.replace(/\s+/g, ' ').trim(); return t.length > 110 ? `${t.slice(0, 110)}…` : t; };
   return (
     <section className={`pqz-sol${halves ? ' pqz-sol-halves' : ''}`}>
       <header className="pqz-head">
-        <b className="pqz-title">Rešitve · {title}</b>
+        <b className="pqz-title">Rešitve · {title}{variant ? ` — ${variant}` : ''}</b>
         <span className="pqz-name">samo za učitelja</span>
         <span className="pqz-meta">{todayLabel()}</span>
       </header>
@@ -47,7 +51,7 @@ export default function SolutionsPage({ items, title, halves }: { items: PrintIt
           );
         })}
       </ol>
-      <p className="pqz-solnote">Številke in črke veljajo za izvirni vrstni red; pri učencih z mešanim listom so lahko drugačne.</p>
+      <p className="pqz-solnote">{variant ? `Številke in črke veljajo za verzijo ${variant}.` : 'Številke in črke veljajo za izvirni vrstni red; pri učencih z mešanim listom so lahko drugačne.'}</p>
     </section>
   );
 }

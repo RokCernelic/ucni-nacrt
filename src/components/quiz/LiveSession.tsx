@@ -18,7 +18,7 @@ import type { Question } from '@/lib/quiz/types';
 import { createPortal } from 'react-dom';
 import ResultsPrintSheet from './ResultsPrint';
 import { readResultsSort, saveResultsSort, nextResultsSort, compareResults, type ResultsSort } from '@/lib/quiz/resultsSort';
-import { layoutSheet, sheetSeed, shuffleOpts } from '@/lib/quiz/printSheet';
+import { paperLayout } from '@/lib/quiz/printSheet';
 import type { PaperInfo } from '@/lib/quiz/paperSession';
 import { ceilPct } from '@/lib/quiz/format';
 import { gradeColor } from '@/lib/quiz/format';
@@ -400,7 +400,7 @@ export function SessionResults({ session, students, answers, teacher, teacherAns
     for (const st of students) {
       const paper = (sessionsByStudent?.get(st.student_id) ?? session).paper as PaperInfo | null | undefined;
       if (!paper) continue;
-      const lay = layoutSheet(paper.items, paper.shuffle ? sheetSeed(paper.salt, st.student_id) : null, { ...shuffleOpts(paper), order: paper.orders?.[st.student_id] });
+      const lay = paperLayout(paper, st.student_id);
       const per = new Map<string, Map<string, string>>();
       for (const c of [...lay.choice, ...lay.free]) if (c.item.choice) per.set(c.item.id, new Map(c.options.map(o => [o.id, o.letter])));
       m.set(st.student_id, per);
@@ -417,7 +417,7 @@ export function SessionResults({ session, students, answers, teacher, teacherAns
     for (const st of students) {
       const paper = (sessionsByStudent?.get(st.student_id) ?? session).paper as PaperInfo | null | undefined;
       if (!paper) continue;
-      const lay = layoutSheet(paper.items, paper.shuffle ? sheetSeed(paper.salt, st.student_id) : null, { ...shuffleOpts(paper), order: paper.orders?.[st.student_id] });
+      const lay = paperLayout(paper, st.student_id);
       const seq = [...lay.choice, ...lay.free].map(c => byId.get(c.item.id)).filter((q): q is Question => !!q);
       // vprašanja, ki jih na listu ni (npr. dodana kasneje), na konec
       m.set(st.student_id, [...seq, ...session.quiz.questions.filter(q => !seq.includes(q))]);

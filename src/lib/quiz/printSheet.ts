@@ -195,6 +195,18 @@ export const shuffleOpts = (p: { shuffle: boolean; shuffleQuestions?: boolean; s
 });
 /** Seme mešanja za učenca (sol je shranjena v seji). */
 export const sheetSeed = (salt: string, studentId: string) => `${salt}${studentId}`;
+/** Predpona »učenca« v QR kodi skupnega lista (»-X«, »-A«, »-B«): učenca izbere učitelj pri skeniranju. Znak je v
+ *  alfanumeričnem naboru QR, zato koda ostane redka. */
+export const SHARED_SHEET = '-';
+/** Seme verzije A / B (vsi učenci z isto verzijo imajo enak list). */
+export const variantSeed = (salt: string, variant: string) => `${salt}~verzija~${variant}`;
+
+/** Razpored lista učenca iz podatkov seje (mešanje po učencu ali po verziji A / B, izrecen vrstni red). */
+export function paperLayout<T extends LayoutItem>(paper: { items: T[]; salt: string; shuffle: boolean; shuffleQuestions?: boolean; shuffleOptions?: boolean; orders?: Record<string, string[]>; variants?: Record<string, string> }, studentId: string): SheetLayout<T> {
+  const v = paper.variants?.[studentId];
+  const seed = paper.shuffle ? (v ? variantSeed(paper.salt, v) : sheetSeed(paper.salt, studentId)) : null;
+  return layoutSheet(paper.items, seed, { ...shuffleOpts(paper), order: paper.orders?.[studentId] });
+}
 
 // ───────────────────────── geometrija okvirja z odgovori (mm) ─────────────────────────
 // Okvir se natisne z absolutnimi merami; skener iz istih mer izračuna, kje so krogci.

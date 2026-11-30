@@ -8,7 +8,7 @@ import { useRoster } from '@/hooks/useRoster';
 import { SheetHead, FrameView, ItemBody, type Sheet } from './QuizSheetParts';
 import { HalvesPages, useHalvesPlan, findOrder, type HalvesPlan } from './HalvesSheet';
 import SolutionsPage from './SolutionsPage';
-import { layoutSheet, sheetToken, sheetSeed, frameGeometry, hasSolutionText, freeRows, type PrintItem, type SheetLayout } from '@/lib/quiz/printSheet';
+import { layoutSheet, sheetToken, sheetSeed, variantSeed, SHARED_SHEET, frameGeometry, hasSolutionText, freeRows, type PrintItem, type SheetLayout } from '@/lib/quiz/printSheet';
 import { createPaperSession } from '@/lib/quiz/paperSession';
 import Link from 'next/link';
 import { setPrintTitle } from '@/lib/printTitle';
@@ -61,28 +61,56 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
   const [solItems, setSolItems] = useState<PrintItem[] | null>(null);
   /** izbor vprašanj, s katerim se je natisnilo dva testa na list (za izris strani) */
   const [printPlan, setPrintPlan] = useState<HalvesPlan | null>(null);
-  /** vprašanja se mešajo le pri listih po učencih; pri enakem listu je vrstni red vprašanj vedno izviren */
-  const qShuffle = perStudent && shuffleQ;
+  /** rešitve po verzijah A / B (razpored lista vsake verzije) */
+  const [solVariants, setSolVariants] = useState<{ v: string; layout: SheetLayout }[] | null>(null);
+  const variantLayouts = (list: Sheet[]) => ['A', 'B'].flatMap(v => { const sh = list.find(x => x.variant === v); return sh ? [{ v, layout: sh.layout }] : []; });
+  /** dve verziji testa (A in B): učenci izmenično po seznamu; vsi z isto verzijo imajo enak list */
+  const [ab, setAb] = useState(false);
+  /** vprašanja se mešajo pri listih po učencih in pri verzijah A / B; pri enakem listu je vrstni red vprašanj izviren */
+  const qShuffle = (perStudent || ab) && shuffleQ;
+  /** verzija učenca (po vrsti v seznamu: A, B, A, B …) */
+  const variantOf = (i: number) => (i % 2 === 0 ? 'A' : 'B');
+  /** seme mešanja lista učenca: pri A / B skupno verziji */
+  const seedOf = (salt: string, stId: string, i: number) => (ab ? variantSeed(salt, variantOf(i)) : sheetSeed(salt, stId));
+  /** skupni listi (enak list za vse): en list ali verziji A in B */
+  const sharedKeys = ab ? ['A', 'B'] : ['X'];
+  /** skupni list s QR kodo seje: pri skeniranju izbereš učenca; zapomni se za naslednji tisk */
+  const [scanSharedRaw, setScanSharedRaw] = useState(() => { try { return localStorage.getItem('kviz-tisk-skupni-skener') === '1'; } catch { return false; } });
+  const setScanShared = (v: boolean) => { setScanSharedRaw(v); try { localStorage.setItem('kviz-tisk-skupni-skener', v ? '1' : '0'); } catch { /* ignore */ } };
+  /** skeniranje skupnega lista (brez okvirja z odgovori ni mogoče) */
+  const scanShared = !perStudent && scanSharedRaw && !noFrame;
   const hp = useHalvesPlan(items, halves, perStudent, title);
   /** vprašanja, ki se prilegajo (pri dveh testih na list se preostala odrežejo za vse učence enako) */
   const effItems = useMemo(() => (halves && hp.plan ? items.filter(i => hp.plan!.keptIds.has(i.id)) : items), [halves, hp.plan, items]);
 
   const nChoice = items.filter(i => i.choice).length;
-  const canPrint = items.length > 0 && !busy && (!perStudent || students.length > 0) && (!halves || (!!hp.plan && effItems.length > 0));
+  const canPrint = items.length > 0 && !busy && (!(perStudent || scanShared) || (!!cls && students.length > 0)) && (!halves || (!!hp.plan && effItems.length > 0));
 
   /** Listi za tisk: po učencih (QR + premešanje po soli seje) ali en enak list. */
   const buildSheets = async (listItems: PrintItem[], sessionId?: string, salt?: string, eqSeed?: string, orders?: Record<string, string[]>): Promise<Sheet[]> => {
     if (perStudent && sessionId && salt) {
-      return Promise.all(students.map(async st => ({
-        key: st.id, name: st.name,
+      return Promise.all(students.map(async (st, i) => ({
+        key: st.id, name: st.name, ...(ab ? { variant: variantOf(i) } : {}),
         qr: await QRCode.toDataURL(sheetToken(sessionId, st.id), { margin: 0, width: 240, errorCorrectionLevel: 'M' }),
         // izrecen vrstni red (dva testa na list): številčenje gre po vrsti v bralnem redu; odgovori se po želji premešajo
         layout: orders?.[st.id]
-          ? layoutSheet(listItems, shuffleO ? sheetSeed(salt, st.id) : null, { questions: false, options: shuffleO, order: orders[st.id] })
-          : layoutSheet(listItems, qShuffle || shuffleO ? sheetSeed(salt, st.id) : null, { questions: qShuffle, options: shuffleO }),
+          ? layoutSheet(listItems, shuffleO ? seedOf(salt, st.id, i) : null, { questions: false, options: shuffleO, order: orders[st.id] })
+          : layoutSheet(listItems, qShuffle || shuffleO ? seedOf(salt, st.id, i) : null, { questions: qShuffle, options: shuffleO }),
       })));
     }
-    return [{ key: 'all', name: null, qr: null, layout: layoutSheet(listItems, shuffleO ? (eqSeed ?? crypto.randomUUID()) : null, { questions: false, options: shuffleO, order: orders?.all }) }];
+    // enak list brez imen: en list (X) ali verziji A in B; s sejo (skeniranje) še QR koda lista — učenca izbereš pri skeniranju
+    const base = salt ?? eqSeed ?? crypto.randomUUID();
+    return Promise.all(sharedKeys.map(async v => {
+      const seed = variantSeed(base, v);
+      const order = orders?.[v];
+      return {
+        key: v, name: null, ...(ab ? { variant: v } : {}), ...(sessionId ? { shared: true } : {}),
+        qr: sessionId ? await QRCode.toDataURL(sheetToken(sessionId, `${SHARED_SHEET}${v}`), { margin: 0, width: 240, errorCorrectionLevel: 'M' }) : null,
+        layout: order
+          ? layoutSheet(listItems, shuffleO ? seed : null, { questions: false, options: shuffleO, order })
+          : layoutSheet(listItems, qShuffle || shuffleO ? seed : null, { questions: qShuffle, options: shuffleO }),
+      };
+    }));
   };
 
   /** Vrstni red vprašanj za dva testa na list: številke po vrsti v bralnem redu, pri mešanju vprašanj drugačen za vsakega učenca. */
@@ -92,23 +120,33 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
     return o;
   };
 
+  /** Vrstni red skupnih listov (X ali A in B) za dva testa na list. */
+  const sharedOrders = (plan: HalvesPlan, forItems: PrintItem[], base: string, withQr: boolean) =>
+    Object.fromEntries(sharedKeys.map(v => [v, halvesOrder(plan, forItems, qShuffle ? variantSeed(base, v) : null, withQr)]));
+
   /** Predogled: en list (ne cel razred) z vzorčnim imenom, datumom in QR kodo; pri dveh testih na list dva vzorčna testa. */
   const openPreview = async () => {
     setBusy(true); setError(null);
     try {
       // pri dveh testih na list vzorca uporabljata seme iz izračuna prileganja, zato se zagotovo prilegata
-      const mk = async (key: string, seed: string): Promise<Sheet> => ({
-        key, name: 'IME IN PRIIMEK',
+      const mk = async (key: string, seed: string, variant?: string): Promise<Sheet> => ({
+        key, name: 'IME IN PRIIMEK', ...(variant ? { variant } : {}),
         qr: await QRCode.toDataURL(sheetToken('00000000-0000-0000-0000-000000000000', key), { margin: 0, width: 240, errorCorrectionLevel: 'M' }),
         layout: halves && hp.plan
           ? layoutSheet(effItems, shuffleO ? seed : null, { questions: false, options: shuffleO, order: halvesOrder(hp.plan, effItems, qShuffle ? seed : null, true) })
           : layoutSheet(effItems, qShuffle || shuffleO ? seed : null, { questions: qShuffle, options: shuffleO }),
       });
       const rnd = () => Math.random().toString(36).slice(2, 10);
-      if (halves) {
-        setPreview({ sheets: perStudent ? [await mk('predogled-1', 'predogled0'), await mk('predogled-2', 'predogled1')] : await buildSheets(effItems, undefined, undefined, 'predogled0', { all: halvesOrder(hp.plan!, effItems, null, false) }), idx: 0, halves: true });
+      const pv = rnd();
+      if (ab && perStudent) {
+        setPreview({ sheets: [await mk('predogled-A', variantSeed(pv, 'A'), 'A'), await mk('predogled-B', variantSeed(pv, 'B'), 'B')], idx: 0, halves });
+      } else if (!perStudent) {
+        const fake = scanShared ? '00000000-0000-0000-0000-000000000000' : undefined;
+        setPreview({ sheets: await buildSheets(effItems, fake, pv, undefined, halves ? sharedOrders(hp.plan!, effItems, pv, scanShared) : undefined), idx: 0, halves });
+      } else if (halves) {
+        setPreview({ sheets: [await mk('predogled-1', 'predogled0'), await mk('predogled-2', 'predogled1')], idx: 0, halves: true });
       } else {
-        setPreview({ sheets: [perStudent ? await mk('predogled', rnd()) : (await buildSheets(effItems))[0]], idx: 0 });
+        setPreview({ sheets: [await mk('predogled', rnd())], idx: 0 });
       }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
@@ -118,7 +156,6 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
     setBusy(true); setError(null);
     try {
       const salt = Math.random().toString(36).slice(2, 10);
-      const eqSeed = crypto.randomUUID();
       let printItems = items;
       let exact: HalvesPlan | null = null;
       if (halves) {
@@ -132,13 +169,26 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
       if (perStudent) {
         if (!cls) return;
         // dva testa na list: vrstni red vprašanj po učencih (številke po vrsti); shranjen v seji za skener in točkovanje
-        const orders = exact ? Object.fromEntries(students.map(st => [st.id, halvesOrder(exact!, printItems, qShuffle ? sheetSeed(salt, st.id) : null, true)])) : undefined;
+        const orders = exact ? Object.fromEntries(students.map((st, i) => [st.id, halvesOrder(exact!, printItems, qShuffle ? seedOf(salt, st.id, i) : null, true)])) : undefined;
+        const variants = ab ? Object.fromEntries(students.map((st, i) => [st.id, variantOf(i)])) : undefined;
         // seja za skeniranje (odgovori gredo v skupno statistiko kvizov)
-        const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt, orders });
+        const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt, orders, variants });
         list = await buildSheets(printItems, session.id, session.paper!.salt, undefined, orders);
         setPrinted({ sessionId: session.id, scanQr: await QRCode.toDataURL(`${window.location.origin}/kvizi/skener`, { margin: 1, width: 220 }) });
       } else {
-        list = await buildSheets(printItems, undefined, undefined, eqSeed, exact ? { all: halvesOrder(exact, printItems, null, false) } : undefined);
+        const orders = exact ? sharedOrders(exact, printItems, salt, scanShared) : undefined;
+        if (scanShared) {
+          if (!cls) return;
+          // seja s skupnimi listi: list ima QR kodo »-X« / »-A« / »-B«; učenca izbereš pri skeniranju
+          const k = (v: string) => `${SHARED_SHEET}${v.toLowerCase()}`;
+          const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt,
+            orders: orders ? Object.fromEntries(Object.entries(orders).map(([v, o]) => [k(v), o])) : undefined,
+            variants: Object.fromEntries(sharedKeys.map(v => [k(v), v])) });
+          list = await buildSheets(printItems, session.id, salt, undefined, orders);
+          setPrinted({ sessionId: session.id, scanQr: await QRCode.toDataURL(`${window.location.origin}/kvizi/skener`, { margin: 1, width: 220 }) });
+        } else {
+          list = await buildSheets(printItems, undefined, salt, undefined, orders);
+        }
       }
       const style = document.createElement('style');
       // odmik zgoraj/spodaj tudi na nadaljnjih straneh; številčenje strani le pri skupnem listu
@@ -151,8 +201,8 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
       document.head.appendChild(style);
       const root = document.documentElement;
       const restoreTitle = setPrintTitle(title);
-      const done = () => { root.classList.remove('printing-questions'); setSheets(null); setPrintPlan(null); setSolItems(null); style.remove(); restoreTitle(); window.removeEventListener('afterprint', done); };
-      flushSync(() => { setPrintPlan(exact); setSolItems(withSolutions && hasSolutions ? printItems : null); setSheets(list); });
+      const done = () => { root.classList.remove('printing-questions'); setSheets(null); setPrintPlan(null); setSolItems(null); setSolVariants(null); style.remove(); restoreTitle(); window.removeEventListener('afterprint', done); };
+      flushSync(() => { setPrintPlan(exact); setSolItems(withSolutions && hasSolutions ? printItems : null); setSolVariants(ab ? variantLayouts(list) : null); setSheets(list); });
       root.classList.add('printing-questions');
       window.addEventListener('afterprint', done);
       // QR kode so slike (data URL): počakaj, da so naložene in dekodirane, sicer jih brskalnik natisne prazne
@@ -177,6 +227,20 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
               <span>Premešaj odgovore<span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>Vrstni red možnosti (A, B, C …) se premeša le pri izbirnih nalogah (ne pri da / ne, številskih in odprtih); vsi dobijo isti list.</span></span>
             </label>
           )}
+          {!perStudent && !noFrame && (
+            <div style={{ margin: '0 0 12px 26px' }}>
+              <label style={{ ...labelStyle, marginBottom: scanShared ? '8px' : 0 }}>
+                <input type="checkbox" checked={scanShared} onChange={e => setScanShared(e.target.checked)} style={{ marginTop: '3px' }} />
+                <span>Omogoči skeniranje<span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>Na list se doda QR koda; pri skeniranju izbereš, kateri učenec iz razreda je pisal ta list (tudi učenci, ki test pišejo naknadno).</span></span>
+              </label>
+              {scanShared && (<>
+                {classPicker}
+                <div style={{ fontSize: '12px', color: students.length ? 'var(--muted)' : '#b7791f' }}>
+                  {!cls ? 'Izberi razred.' : students.length ? `${students.length} učencev za izbiro pri skeniranju` : 'Ta razred nima učencev.'}
+                </div>
+              </>)}
+            </div>
+          )}
           <label style={labelStyle}>
             <input type="radio" checked={perStudent} onChange={() => setPerStudent(true)} style={{ marginTop: '3px' }} />
             <span>Za vsakega učenca svoj test<span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>Ime in priimek, QR koda in obrazec za vsakega; en PDF za tisk.</span></span>
@@ -190,7 +254,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
               </div>
               <label style={{ ...labelStyle, marginBottom: '8px' }}>
                 <input type="checkbox" checked={shuffleQ} onChange={e => setShuffleQ(e.target.checked)} style={{ marginTop: '3px' }} />
-                <span>Premešaj vprašanja<span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>Vsak učenec ima drugačen vrstni red vprašanj.</span></span>
+                <span>Premešaj vprašanja<span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>{ab ? 'Verziji A in B imata različen vrstni red vprašanj.' : 'Vsak učenec ima drugačen vrstni red vprašanj.'}</span></span>
               </label>
               <label style={{ ...labelStyle, marginBottom: 0 }}>
                 <input type="checkbox" checked={shuffleO} onChange={e => setShuffleO(e.target.checked)} style={{ marginTop: '3px' }} />
@@ -199,6 +263,24 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
             </div>
           )}
 
+          <label style={{ ...labelStyle, margin: '14px 0 4px' }}>
+            <input type="checkbox" checked={ab} onChange={e => setAb(e.target.checked)} style={{ marginTop: '3px' }} />
+            <span>Verziji A in B
+              <span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>
+                {perStudent
+                  ? 'Dva različno premešana testa (ne za vsakega učenca svoj): učenci po vrsti v seznamu dobijo izmenično A, B, A, B … Oznaka verzije je ob naslovu; skener in rezultati jo upoštevajo.'
+                  : 'Dva različno premešana testa (list A in list B, oznaka ob naslovu); natisni jih, kolikor jih potrebuješ.'}
+                {' '}Rešitve so za vsako verzijo posebej.
+                {ab && !shuffleQ && !shuffleO && <b style={{ display: 'block', color: '#b7791f' }}>⚠ Vklopi mešanje vprašanj ali odgovorov, sicer sta verziji enaki.</b>}
+              </span>
+            </span>
+          </label>
+          {ab && !perStudent && (
+            <label style={{ ...labelStyle, margin: '0 0 4px 26px' }}>
+              <input type="checkbox" checked={shuffleQ} onChange={e => setShuffleQ(e.target.checked)} style={{ marginTop: '3px' }} />
+              <span>Premešaj vprašanja<span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>Verziji imata različen vrstni red vprašanj (odgovore premeša »Premešaj odgovore« zgoraj).</span></span>
+            </label>
+          )}
           <label style={{ ...labelStyle, margin: '14px 0 4px' }}>
         <input type="checkbox" checked={halves} onChange={e => setHalves(e.target.checked)} style={{ marginTop: '3px' }} />
         <span>Dva testa na en list A4 (privarčuj papir)
@@ -262,7 +344,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
         </button>
         <button onClick={() => void print()} disabled={!canPrint}
           style={{ fontSize: '13px', fontWeight: 600, padding: '9px 18px', borderRadius: 'var(--r-sm)', border: 'none', background: 'var(--forest)', color: '#fff', cursor: canPrint ? 'pointer' : 'not-allowed', opacity: canPrint ? 1 : 0.5 }}>
-          {busy ? 'Pripravljam …' : `🖨 Natisni${perStudent && students.length ? ` (${students.length} listov)` : ''}`}
+          {busy ? 'Pripravljam …' : `🖨 Natisni${perStudent && students.length ? ` (${students.length} listov)` : ab ? ' (A in B)' : ''}`}
         </button>
       </div>
 
@@ -286,18 +368,20 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
           <div onClick={e => e.stopPropagation()} style={{ flex: 1, overflow: 'auto', padding: '16px' }}>
             {preview.halves && hp.plan ? (
               <div className={`pqz-preview${hideCls}`} style={{ display: 'flex', gap: '20px', justifyContent: 'center', flexWrap: 'wrap', zoom: 0.6 }}>
-                <HalvesPages sheets={preview.sheets} plan={hp.plan} title={title} placeholder duplicate={!perStudent} />
+                <HalvesPages sheets={preview.sheets} plan={hp.plan} title={title} placeholder duplicate={!perStudent && preview.sheets.length === 1} />
               </div>
             ) : (
-              <div className={`pqz-preview${hideCls}`} style={{ width: 'fit-content', margin: '0 auto' }}>
-                <QuizSheet sheet={preview.sheets[preview.idx]} title={title} placeholder colGap={colGap} />
-              </div>
+              preview.sheets.map(sh => (
+                <div key={sh.key} className={`pqz-preview${hideCls}`} style={{ width: 'fit-content', margin: '0 auto' }}>
+                  <QuizSheet sheet={sh} title={title} placeholder colGap={colGap} />
+                </div>
+              ))
             )}
-            {withSolutions && hasSolutions && (
-              <div className="pqz-preview" style={{ width: 'fit-content', margin: '0 auto' }}>
-                <SolutionsPage items={effItems} title={title} />
+            {withSolutions && hasSolutions && (ab ? variantLayouts(preview.sheets) : [null]).map(sv => (
+              <div key={sv?.v ?? 'sol'} className="pqz-preview" style={{ width: 'fit-content', margin: '0 auto' }}>
+                <SolutionsPage items={effItems} title={title} layout={sv?.layout} variant={sv?.v} />
               </div>
-            )}
+            ))}
           </div>
         </div>,
         document.body,
@@ -306,9 +390,11 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
       {sheets && createPortal(
         <div className={`print-questions pqz${hideCls}`} aria-hidden>
           {printPlan
-            ? <HalvesPages sheets={sheets} plan={printPlan} title={title} className={cls?.name} duplicate={!perStudent} />
+            ? <HalvesPages sheets={sheets} plan={printPlan} title={title} className={cls?.name} duplicate={!perStudent && sheets.length === 1} />
             : sheets.map(sh => <QuizSheet key={sh.key} sheet={sh} title={title} className={cls?.name} colGap={colGap} />)}
-          {solItems && <SolutionsPage items={solItems} title={title} halves={!!printPlan} />}
+          {solItems && (solVariants
+            ? solVariants.map(sv => <SolutionsPage key={sv.v} items={solItems} title={title} halves={!!printPlan} layout={sv.layout} variant={sv.v} />)
+            : <SolutionsPage items={solItems} title={title} halves={!!printPlan} />)}
         </div>,
         document.body,
       )}

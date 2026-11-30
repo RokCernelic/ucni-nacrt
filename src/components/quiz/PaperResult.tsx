@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { layoutSheet, sheetSeed, shuffleOpts } from '@/lib/quiz/printSheet';
+import { paperLayout } from '@/lib/quiz/printSheet';
 import { scoreAnswers, isCorrect, choiceIds, manualPoints } from '@/lib/quiz/scoring';
 import { formatNumber, gradeColor, dateTimeLabel, ceilPct } from '@/lib/quiz/format';
 import type { PaperInfo } from '@/lib/quiz/paperSession';
@@ -47,7 +47,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
   // naloge, ki jih skener ne prebere: točke vpiše učitelj (štejejo v rezultat)
   const quiz = withManualQuestions({ quiz: res.quiz, paper: res.paper as never }).quiz;
   const manualQs = quiz.questions.filter(q => q.kind === 'open' && q.manual);
-  const lay = layoutSheet(paper.items, paper.shuffle ? sheetSeed(paper.salt, studentId) : null, { ...shuffleOpts(paper), order: paper.orders?.[studentId] });
+  const lay = paperLayout(paper, studentId);
   const manualCells = lay.free.flatMap(c => { const q = manualQs.find(x => x.id === c.item.id); return q ? [{ c, q }] : []; });
   const byId = new Map(quiz.questions.map(q => [q.id, q]));
   const rows = lay.choice.map(c => ({ c, q: byId.get(c.item.id) as McQuestion | undefined })).filter((r): r is { c: typeof r.c; q: McQuestion } => !!r.q && r.q.kind === 'mc');

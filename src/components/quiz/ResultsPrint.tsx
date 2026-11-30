@@ -7,7 +7,7 @@ import { formatNumber, studentsLabel, ceilPct, gradeColor } from '@/lib/quiz/for
 import type { Question } from '@/lib/quiz/types';
 import { initialsName } from '@/lib/names';
 import { compareResults, type ResultsSort } from '@/lib/quiz/resultsSort';
-import { layoutSheet, sheetSeed, shuffleOpts } from '@/lib/quiz/printSheet';
+import { layoutSheet, paperLayout } from '@/lib/quiz/printSheet';
 import type { PaperInfo } from '@/lib/quiz/paperSession';
 
 const LETTERS = 'ABCDEF';
@@ -36,7 +36,7 @@ export default function ResultsPrintSheet({ session, students, answersByStudent,
     const m = new Map<string, ReturnType<typeof layoutSheet>>();
     for (const st of students) {
       const paper = (sessionsByStudent?.get(st.student_id) ?? session).paper as PaperInfo | null | undefined;
-      if (paper) m.set(st.student_id, layoutSheet(paper.items, paper.shuffle ? sheetSeed(paper.salt, st.student_id) : null, { ...shuffleOpts(paper), order: paper.orders?.[st.student_id] }));
+      if (paper) m.set(st.student_id, paperLayout(paper, st.student_id));
     }
     return m;
   }, [session, sessionsByStudent, students]);

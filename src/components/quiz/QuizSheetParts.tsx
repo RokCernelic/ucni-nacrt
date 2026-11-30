@@ -7,7 +7,7 @@ import { frameGeometry, FRAME, type SheetLayout, type SheetItem } from '@/lib/qu
 import OptText, { optPlain } from '@/components/OptText';
 
 /** En list za tisk: ime (ali prazna črta), QR (po učencih) in razpored vprašanj. */
-export interface Sheet { key: string; name: string | null; qr: string | null; layout: SheetLayout }
+export interface Sheet { key: string; name: string | null; qr: string | null; layout: SheetLayout; /** verzija testa (A / B) */ variant?: string; /** skupni list (QR seje; učenca izbereš pri skeniranju) */ shared?: boolean }
 
 export const todayLabel = () => new Date().toLocaleDateString('sl-SI', { day: 'numeric', month: 'numeric', year: 'numeric' });
 
@@ -19,11 +19,11 @@ export function SheetHead({ sheet: sh, title, className, placeholder, suffix }: 
         const cls = placeholder && sh.name ? 'RAZRED' : sh.name ? className : 'Razred: ______';
         return cls ? <span className="pqz-class">{cls}</span> : null;
       })()}
-      <b className="pqz-title">{title}{suffix}</b>
+      <b className="pqz-title">{title}{sh.variant ? ` — ${sh.variant}` : ''}{suffix}</b>
       <span className="pqz-meta">{placeholder && sh.name ? 'DATUM' : todayLabel()}</span>
       <span className="pqz-name">{sh.name ?? 'Ime in priimek: ______________________'}</span>
       {/* nad QR kodo (desno v okvirju) */}
-      {sh.qr && <span className="pqz-scanhint"><b>↓</b> Poskeniraj kodo za rezultate <b>↓</b></span>}
+      {sh.qr && !sh.shared && <span className="pqz-scanhint"><b>↓</b> Poskeniraj kodo za rezultate <b>↓</b></span>}
     </header>
   );
 }

@@ -5,14 +5,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { joinChannel, joinStatsChannel, setManualPoints, loadExcluded } from '@/lib/quiz/sessionApi';
-import { loadPaperSession, savePaperAnswers, isPaperOpen, paperScannedAt, loadStudentAnswers, type PaperSession } from '@/lib/quiz/paperSession';
-import { layoutSheet, frameGeometry, parseToken, sheetSeed, shuffleOpts, type FrameGeometry, type SheetLayout, type LayoutItem } from '@/lib/quiz/printSheet';
+import { loadPaperSession, savePaperAnswers, isPaperOpen, paperScannedAt, loadStudentAnswers, assignPaperSheet, type PaperSession } from '@/lib/quiz/paperSession';
+import { frameGeometry, parseToken, type FrameGeometry, type SheetLayout, type LayoutItem, paperLayout, SHARED_SHEET } from '@/lib/quiz/printSheet';
 import { toGray, locate, readLocated, project, type SheetReading } from '@/lib/quiz/omr';
 
 type Item = LayoutItem & { correct: string[]; points: number };
 interface Loaded { session: PaperSession; students: { student_id: string; name: string; submitted_at: string | null }[]; channel: ReturnType<typeof joinChannel> }
+type Pupil = { student_id: string; name: string; submitted_at: string | null };
 interface Hit {
   sessionId: string; studentId: string; name: string;
+  /** QR koda lista: id učenca ali »-x« / »-a« / »-b« pri skupnem listu (učenca izbere učitelj) */
+  sheetKey: string;
+  /** skupni list: oznaka lista in učenci razreda za izbiro */
+  shared?: { label: string; pupils: Pupil[] };
   layout: SheetLayout<Item>; geom: FrameGeometry; reading: SheetReading;
   /** izbrani krogci po vprašanjih (indeksi), po potrebi popravljeni ročno */
   chosen: number[][];
@@ -156,12 +161,15 @@ export default function PaperScanner() {
           else {
             try {
               const s = await getSession(tok.sessionId);
-              const st = s.students.find(x => x.student_id === tok.studentId);
               const paper = s.session.paper;
+              // skupni list (enak za vse ali verzija A / B): učenca izbere učitelj po branju
+              const sharedKey = tok.studentId.startsWith(SHARED_SHEET);
+              const sv = sharedKey ? paper?.variants?.[tok.studentId] : undefined;
+              const st = sharedKey ? (paper ? { student_id: '', name: sv && sv !== 'X' ? `List ${sv}` : 'Skupni list' } : undefined) : s.students.find(x => x.student_id === tok.studentId);
               if (!paper || !st) setStatus('List ne pripada nobeni od tvojih sej.');
               else if (!(await sessionOpen(tok.sessionId))) setStatus('Ta seja je končana — skeniranje ni več mogoče.');
               else {
-                const layout = layoutSheet(paper.items, paper.shuffle ? sheetSeed(paper.salt, tok.studentId) : null, { ...shuffleOpts(paper), order: paper.orders?.[tok.studentId] });
+                const layout = paperLayout(paper, tok.studentId);
                 const geom = frameGeometry(layout, true);
                 const reading = readLocated(g, geom, loc);
                 if (!reading) setStatus('Okvir ni dovolj jasen — približaj ali poravnaj list.');
@@ -179,15 +187,17 @@ export default function PaperScanner() {
                     const nOf = new Map([...layout.choice, ...layout.free].map(c => [c.item.id, c.n]));
                     const manual = s.session.quiz.questions.filter(q => q.kind === 'open' && q.manual)
                       .map(q => ({ id: q.id, n: nOf.get(q.id) ?? 0, prompt: q.prompt, points: q.points })).sort((a, b) => a.n - b.n);
-                    setHit({ sessionId: tok.sessionId, studentId: tok.studentId, name: st.name, layout, geom, reading, chosen: reading.cells.map(c => c.chosen), manual, manualVals: {}, manualSaved: null, excluded: s.session.quiz.excluded ?? [] });
+                    setHit({ sessionId: tok.sessionId, studentId: sharedKey ? '' : tok.studentId, name: sharedKey ? '' : st.name, sheetKey: tok.studentId,
+                      ...(sharedKey ? { shared: { label: st.name, pupils: s.students.filter(x => !x.student_id.startsWith('__')) } } : {}),
+                      layout, geom, reading, chosen: reading.cells.map(c => c.chosen), manual, manualVals: {}, manualSaved: null, excluded: s.session.quiz.excluded ?? [] });
                     void loadExcluded(tok.sessionId).then(ex => setHit(h => (h && h.sessionId === tok.sessionId ? { ...h, excluded: ex } : h))).catch(() => {});
-                    if (manual.length) void loadStudentAnswers(tok.sessionId, tok.studentId).then(prev => {
+                    setScannedAt(null);
+                    try { navigator.vibrate?.(60); } catch { /* ignore */ }
+                    if (!sharedKey && manual.length) void loadStudentAnswers(tok.sessionId, tok.studentId).then(prev => {
                       const saved = Object.fromEntries(manual.filter(m => prev[m.id] != null).map(m => [m.id, String(prev[m.id]).replace('.', ',')]));
                       setHit(h => (h && h.studentId === tok.studentId && h.sessionId === tok.sessionId ? { ...h, manualSaved: saved, manualVals: { ...saved, ...h.manualVals } } : h));
                     }).catch(() => {});
-                    setScannedAt(null);
-                    void paperScannedAt(tok.sessionId, tok.studentId).then(setScannedAt).catch(() => {});
-                    try { navigator.vibrate?.(60); } catch { /* ignore */ }
+                    if (!sharedKey) void paperScannedAt(tok.sessionId, tok.studentId).then(setScannedAt).catch(() => {});
                   }
                 }
               }
@@ -250,8 +260,24 @@ export default function PaperScanner() {
     return { ...h, chosen: h.chosen.map((c, i) => (i === qi ? next : c)) };
   });
 
+  /** Skupni list: izbira učenca (naloži njegove prej vpisane točke in čas zadnjega skeniranja). */
+  const pickStudent = (id: string) => {
+    const h0 = hit;
+    if (!h0?.shared) return;
+    const p = h0.shared.pupils.find(x => x.student_id === id);
+    setHit(h => (h ? { ...h, studentId: id, name: p?.name ?? '', manualVals: {}, manualSaved: null } : h));
+    setScannedAt(null); setError(null);
+    if (!id) return;
+    void paperScannedAt(h0.sessionId, id).then(setScannedAt).catch(() => {});
+    if (h0.manual.length) void loadStudentAnswers(h0.sessionId, id).then(prev => {
+      const sv = Object.fromEntries(h0.manual.filter(m => prev[m.id] != null).map(m => [m.id, String(prev[m.id]).replace('.', ',')]));
+      setHit(h => (h && h.studentId === id ? { ...h, manualSaved: sv, manualVals: { ...sv, ...h.manualVals } } : h));
+    }).catch(() => {});
+  };
+
   const save = async () => {
     if (!hit) return;
+    if (!hit.studentId) { setError('Izberi učenca, ki je pisal ta list.'); return; }
     if (manualBad.length) { setError(`Točke pri nalogi ${manualBad.map(m => m.n).join(', ')} niso veljavne (od 0 do največ točk naloge).`); return; }
     setBusy(true); setError(null);
     try {
@@ -261,6 +287,8 @@ export default function PaperScanner() {
         return;
       }
       const s = await getSession(hit.sessionId);
+      // skupni list: učenec dobi verzijo in vrstni red tega lista (za rezultate in njegovo stran z rezultatom)
+      if (hit.shared) s.session.paper = await assignPaperSheet(hit.sessionId, hit.studentId, hit.sheetKey);
       const scored = new Set((s.session.quiz.questions ?? []).map(q => q.id));
       const answers = hit.layout.choice.flatMap((c, i) => {
         if (!scored.has(c.item.id)) return [];
@@ -319,7 +347,17 @@ export default function PaperScanner() {
         const turned = landscape && portraitScreen;
         const body = (<>
           <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '6px 12px', margin: '4px 0 6px' }}>
-            <b style={{ fontSize: '20px' }}>{hit.name}</b>
+            {hit.shared ? (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '13px', color: 'var(--muted)' }}>{hit.shared.label} — kdo ga je pisal?</span>
+                <select value={hit.studentId} onChange={e => pickStudent(e.target.value)}
+                  style={{ fontSize: '17px', fontWeight: 700, padding: '6px 8px', borderRadius: '8px', fontFamily: 'var(--font-sans)', maxWidth: '100%',
+                    border: `1.5px solid ${hit.studentId ? 'var(--hairline)' : '#b7791f'}`, background: hit.studentId ? '#fff' : '#fff7e6', color: 'var(--ink)' }}>
+                  <option value="">— izberi učenca —</option>
+                  {hit.shared.pupils.map(p => <option key={p.student_id} value={p.student_id}>{p.submitted_at || saved[p.student_id] !== undefined ? '✓ ' : ''}{p.name}</option>)}
+                </select>
+              </span>
+            ) : <b style={{ fontSize: '20px' }}>{hit.name}</b>}
             <span style={{ fontSize: '20px', color: 'var(--forest)', fontWeight: 700 }}>{String(got).replace('.', ',')} / {String(max).replace('.', ',')}</span>
             {(saved[hit.studentId] !== undefined || scannedAt) && <span style={{ fontSize: '12px', color: '#b7791f' }}>
               že skeniran{scannedAt ? ` (${new Date(scannedAt).toLocaleTimeString('sl-SI', { hour: '2-digit', minute: '2-digit' })}${saved[hit.studentId] === undefined ? ', na drugi napravi' : ''})` : ''} — shranitev prepiše
@@ -375,7 +413,7 @@ export default function PaperScanner() {
           )}
         </>);
         const buttons = (<>
-          <button onClick={() => void save()} disabled={busy} style={{ ...btnS(true), flex: 1, opacity: busy ? 0.6 : 1 }}>{busy ? 'Shranjujem …' : '✓ Shrani in naprej'}</button>
+          <button onClick={() => void save()} disabled={busy || !hit.studentId} title={hit.studentId ? undefined : 'Najprej izberi učenca'} style={{ ...btnS(true), flex: 1, opacity: busy || !hit.studentId ? 0.6 : 1 }}>{busy ? 'Shranjujem …' : '✓ Shrani in naprej'}</button>
           <button onClick={() => { lastSig.current = { s: '', n: 0 }; setHit(null); }} disabled={busy} style={btnS()}>Skeniraj znova</button>
           {portraitScreen && <button onClick={() => setLandscape(!landscape)} title={landscape ? 'Prikaži pokončno' : 'Prikaži ležeče (zasukano za 90° v desno)'}
             style={{ ...btnS(), padding: '12px 14px' }}>{landscape ? '▯' : '▭'}</button>}

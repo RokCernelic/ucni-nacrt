@@ -15,6 +15,8 @@ export interface PaperInfo {
   shuffleOptions?: boolean;
   /** izrecen vrstni red vprašanj po učencih (id učenca → id-ji vprašanj po številkah); ima prednost pred mešanjem */
   orders?: Record<string, string[]>;
+  /** verziji A / B: id učenca → verzija (seme mešanja je skupno verziji, ne učencu) */
+  variants?: Record<string, string>;
   /** vse postavke v izvirnem vrstnem redu (brez besedila) */
   items: (LayoutItem & { correct: string[]; points: number })[];
 }
@@ -33,6 +35,8 @@ export async function createPaperSession(opts: {
   /** sol mešanja (če jo kličoči že potrebuje za izračun prileganja); sicer se izžreba */
   salt?: string;
   orders?: Record<string, string[]>;
+  /** verziji A / B: id učenca → 'A' | 'B' (vsi z isto verzijo imajo enak list) */
+  variants?: Record<string, string>;
 }): Promise<PaperSession> {
   const sb = getSupabaseBrowserClient();
   const salt = opts.salt ?? Math.random().toString(36).slice(2, 10);
@@ -43,7 +47,7 @@ export async function createPaperSession(opts: {
   const scanned = new Set(questions.map(q => q.id));
   for (const i of opts.items) if (!scanned.has(i.id) && i.points > 0) questions.push({ id: i.id, kind: 'open', manual: true, prompt: i.prompt, points: i.points });
   const paper: PaperInfo = {
-    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}),
+    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}),
     items: opts.items.map(i => ({ id: i.id, choice: i.choice, multi: i.multi, options: i.options.map(o => ({ id: o.id, text: '', ...(o.keepPlace ? { keepPlace: true } : {}) })), noShuffle: i.noShuffle, correct: i.correct, points: i.points })),
   };
   const { data, error } = await sb.from('quiz_sessions').insert({
@@ -89,6 +93,25 @@ export async function savePaperAnswers(sessionId: string, studentId: string, ans
   if (d) throw new Error(d.message);
   const { error: e3 } = await sb.from('quiz_session_students').update({ submitted_at: now, joined_at: now }).eq('session_id', sessionId).eq('student_id', studentId);
   if (e3) throw new Error(e3.message);
+}
+
+/**
+ * Skupni list (QR »-X« / »-A« / »-B«), ki ga je pri skeniranju učitelj pripisal učencu: učenec dobi verzijo in vrstni red
+ * tega lista, da rezultati, njegova stran z rezultatom in ponovna skeniranja uporabljajo isti razpored. Vrne posodobljen `paper`.
+ */
+export async function assignPaperSheet(sessionId: string, studentId: string, sheetKey: string): Promise<PaperInfo> {
+  const sb = getSupabaseBrowserClient();
+  const { data, error } = await sb.from('quiz_sessions').select('paper').eq('id', sessionId).single();
+  if (error) throw new Error(error.message);
+  const paper = (data as { paper: PaperInfo }).paper;
+  const variants = { ...(paper.variants ?? {}) };
+  if (paper.variants?.[sheetKey]) variants[studentId] = paper.variants[sheetKey]; else delete variants[studentId];
+  const orders = paper.orders ? { ...paper.orders } : undefined;
+  if (orders) { if (orders[sheetKey]) orders[studentId] = orders[sheetKey]; else delete orders[studentId]; }
+  const next: PaperInfo = { ...paper, variants, ...(orders ? { orders } : {}) };
+  const { error: e2 } = await sb.from('quiz_sessions').update({ paper: next }).eq('id', sessionId);
+  if (e2) throw new Error(e2.message);
+  return next;
 }
 
 /** Shranjeni odgovori enega učenca (npr. ročno vpisane točke) — id vprašanja → vrednost. */
