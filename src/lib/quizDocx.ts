@@ -5,7 +5,7 @@ import {
 } from 'docx';
 import type { Quiz } from '@/lib/quiz/types';
 import type { Task } from '@/lib/tasks/types';
-import { itemsFromQuiz, itemsFromTasks, layoutSheet, type PrintItem, type SheetItem } from '@/lib/quiz/printSheet';
+import { itemsFromQuiz, itemsFromTasks, layoutSheet, frameGeometry, FRAME, type SheetLayout, type PrintItem, type SheetItem } from '@/lib/quiz/printSheet';
 import { sanitizeRichHtml } from '@/lib/richText';
 import { optHtml } from '@/lib/optText';
 import { htmlToPlain } from '@/lib/tasks/toQuiz';
@@ -198,15 +198,15 @@ const imgSrcs = (html: string) => [...html.matchAll(/<img[^>]+src="([^"]+)"/gi)]
 
 const numPrefix = (n: number) => [run(`${n}. `, { bold: true })];
 
-function choiceBlocks(c: SheetItem<PrintItem>, imgs: Map<string, Img>): Block[] {
-  const blocks = htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgW: c.item.imgs?.map(x => x?.w) });
+function choiceBlocks(c: SheetItem<PrintItem>, imgs: Map<string, Img>, width = PAGE_TEXT_MM): Block[] {
+  const blocks = htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgW: c.item.imgs?.map(x => x?.w), maxW: width });
   const optRuns = (text: string) => inlineRuns(optHtml(text));
   const plain = (t: string) => t.replace(/<[^>]*>/g, '');
   const inlineOpts = c.options.length > 0 && c.options.every(x => plain(x.text).length <= 18) && c.options.reduce((n, x) => n + plain(x.text).length, 0) <= 56;
   if (inlineOpts) {
     blocks.push(new Paragraph({
       indent: { left: mmTw(6) }, spacing: { after: 60 },
-      tabStops: c.options.map((_, i) => ({ type: TabStopType.LEFT, position: mmTw(6 + ((PAGE_TEXT_MM - 6) / c.options.length) * i) })).slice(1),
+      tabStops: c.options.map((_, i) => ({ type: TabStopType.LEFT, position: mmTw(6 + ((width - 6) / c.options.length) * i) })).slice(1),
       children: c.options.flatMap((x, i) => [...(i ? [new TextRun({ text: '\t', font: FONT, size: SIZE })] : []), run(`${x.letter}) `, { bold: true }), ...optRuns(x.text)]),
     }));
   } else {
@@ -299,6 +299,119 @@ async function buildSheetDocx(o: { title: string; items: PrintItem[]; choiceFirs
   const doc = new Document({
     styles: { default: { document: { run: { font: FONT, size: SIZE } } } },
     sections: [{ properties: { page: { margin: { top: mmTw(15), bottom: mmTw(15), left: mmTw(15), right: mmTw(15) } } }, children: body }],
+  });
+  return Packer.toBlob(doc);
+}
+
+/* ---------- natisnjeni listi (glava, okvir s krogci in QR kodo, naloge) ---------- */
+
+/** Okvir z odgovori kot slika v točni velikosti (mm), narisan iz iste geometrije kot pri tisku — skener ga prebere. */
+async function frameImage(layout: SheetLayout, qr: string | null): Promise<Img & { wMm: number; hMm: number }> {
+  const g = frameGeometry(layout, !!qr);
+  const S = 12; // px na mm
+  const c = document.createElement('canvas');
+  c.width = Math.round(g.w * S); c.height = Math.round(g.h * S);
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.strokeStyle = '#999'; x.lineWidth = 0.3 * S; x.strokeRect(0.15 * S, 0.15 * S, c.width - 0.3 * S, c.height - 0.3 * S);
+  x.fillStyle = '#000';
+  for (const [mx, my] of g.marks) x.fillRect((mx - 2) * S, (my - 2) * S, 4 * S, 4 * S);
+  x.textBaseline = 'middle';
+  for (const cell of g.cells) {
+    x.fillStyle = '#000'; x.font = `bold ${3 * S}px Arial`; x.textAlign = 'right';
+    x.fillText(`${cell.n}${cell.multi ? '+' : ''}`, (cell.x + FRAME.numW) * S, (cell.y + FRAME.rowH / 2) * S);
+    for (const b of cell.bubbles) {
+      x.beginPath(); x.arc(b.cx * S, b.cy * S, (g.bub / 2 - 0.175) * S, 0, Math.PI * 2);
+      x.strokeStyle = '#000'; x.lineWidth = 0.35 * S; x.stroke();
+      x.fillStyle = '#bbb'; x.font = `${2.3 * S}px Arial`; x.textAlign = 'center';
+      x.fillText(b.letter, b.cx * S, b.cy * S + 0.1 * S);
+    }
+  }
+  if (g.qr && qr) {
+    const im = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = qr; });
+    x.imageSmoothingEnabled = false;
+    x.drawImage(im, g.qr.x * S, g.qr.y * S, g.qr.size * S, g.qr.size * S);
+  }
+  const png = await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/png'));
+  if (!png) throw new Error('Okvirja ni bilo mogoče narisati.');
+  return { data: new Uint8Array(await png.arrayBuffer()), type: 'png', w: c.width, h: c.height, wMm: g.w, hMm: g.h };
+}
+
+export interface DocxSheet { name: string | null; qr: string | null; layout: SheetLayout; variant?: string }
+
+/**
+ * Natisnjeni listi kot Wordov dokument: vsak list (učenec ali verzija) na svoji strani z glavo, okvirjem s krogci in QR kodo
+ * (slika v točni velikosti) ter nalogami; na koncu po želji rešitve (po verzijah). Besedilo ostane urejljivo.
+ */
+export async function buildPrintDocx(o: {
+  title: string; className?: string; sheets: DocxSheet[]; noHead?: boolean; noFrame?: boolean;
+  solutions?: { layout: SheetLayout; variant?: string }[] | null;
+}): Promise<Blob> {
+  const items = o.sheets[0] ? [...o.sheets[0].layout.choice, ...o.sheets[0].layout.free].map(c => c.item) : [];
+  const imgs = new Map<string, Img>();
+  const srcs = new Set(items.flatMap(i => [...imgSrcs(i.html), ...(i.solution ? imgSrcs(i.solution) : [])]));
+  await Promise.all([...srcs].map(async s => { const i = await loadImage(s); if (i) imgs.set(s, i); }));
+  const today = new Date().toLocaleDateString('sl-SI', { day: 'numeric', month: 'numeric', year: 'numeric' });
+  const right = mmTw(PAGE_TEXT_MM);
+  const none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const noBorders = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none };
+  const pts = (p: number) => String(p).replace('.', ',');
+  const body: Block[] = [];
+
+  for (let si = 0; si < o.sheets.length; si++) {
+    const sh = o.sheets[si];
+    const first: { pageBreakBefore?: boolean } = si > 0 ? { pageBreakBefore: true } : {};
+    let usedBreak = false;
+    const brk = () => { if (usedBreak) return {}; usedBreak = true; return first; };
+    if (!o.noHead) {
+      const title = `${o.title}${sh.variant ? ` — ${sh.variant}` : ''}`;
+      body.push(new Paragraph({ ...brk(), tabStops: [{ type: TabStopType.CENTER, position: Math.round(right / 2) }, { type: TabStopType.RIGHT, position: right }], spacing: { after: 80 },
+        children: [run(sh.name ? (o.className ?? '') : 'Razred: ______'), new TextRun({ text: '\t', font: FONT }), run(title, { bold: true }, 26), new TextRun({ text: '\t', font: FONT }), run(today)] }));
+      body.push(new Paragraph({ spacing: { after: 120 }, children: [run(sh.name ?? 'Ime in priimek: ______________________', { bold: !!sh.name })] }));
+    }
+    if (!o.noFrame && (sh.layout.choice.length > 0 || sh.qr)) {
+      const f = await frameImage(sh.layout, sh.qr);
+      body.push(new Paragraph({ ...brk(), alignment: AlignmentType.CENTER, spacing: { after: 160 },
+        children: [new ImageRun({ type: 'png', data: f.data, transformation: { width: Math.round(mmPx(f.wMm)), height: Math.round(mmPx(f.hMm)) } })] }));
+    }
+    // izbirne naloge v dveh stolpcih (po stolpcih od zgoraj navzdol, kot na listu)
+    const ch = sh.layout.choice;
+    if (ch.length) {
+      const colW = (PAGE_TEXT_MM - 6) / 2;
+      const half = Math.ceil(ch.length / 2);
+      const col = (list: typeof ch) => {
+        const bl = list.flatMap(c => [...choiceBlocks(c, imgs, colW), new Paragraph({ children: [], spacing: { after: 80 } })]);
+        return new TableCell({ width: { size: mmTw(colW), type: WidthType.DXA }, borders: { top: none, bottom: none, left: none, right: none }, children: bl.length ? bl : [new Paragraph({ children: [] })] });
+      };
+      if (!usedBreak && si > 0) body.push(new Paragraph({ ...brk(), children: [] }));
+      body.push(new Table({ width: { size: mmTw(PAGE_TEXT_MM), type: WidthType.DXA }, borders: noBorders, columnWidths: [mmTw(colW + 3), mmTw(colW + 3)],
+        rows: [new TableRow({ children: [col(ch.slice(0, half)), col(ch.slice(half))] })] }));
+    }
+    for (const c of sh.layout.free) {
+      const ptsRun: ParagraphChild[] = c.item.hidePoints ? [] : [new TextRun({ text: '\t', font: FONT }), run(`___ / ${pts(c.item.points)}`, { bold: true }, 20)];
+      const bl = htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgW: c.item.imgs?.map(x => x?.w) });
+      if (!usedBreak && si > 0) body.push(new Paragraph({ ...brk(), children: [] }));
+      if (ptsRun.length) body.push(new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: right }], spacing: { after: 0 }, children: ptsRun }));
+      body.push(...bl);
+      const lines = Math.max(1, Math.round((c.item.space || 15) / 7));
+      for (let i = 0; i < lines; i++) body.push(new Paragraph({ children: [], spacing: { after: 0 } }));
+    }
+    if (!usedBreak && si > 0) body.push(new Paragraph({ ...brk(), children: [] }));
+  }
+
+  for (const sol of o.solutions ?? []) {
+    body.push(new Paragraph({ pageBreakBefore: body.length > 0, spacing: { after: 200 }, children: [run(`Rešitve · ${o.title}${sol.variant ? ` — ${sol.variant}` : ''}`, { bold: true }, 28), run('   (samo za učitelja)', { italics: true }, 18)] }));
+    for (const c of [...sol.layout.choice, ...sol.layout.free]) {
+      const letters = c.options.filter(x => c.item.correct.includes(x.id)).map(x => x.letter).join(', ');
+      const ans = c.item.choice ? letters || '—' : c.item.answerText ?? '';
+      body.push(new Paragraph({ spacing: { after: 40 }, children: [run(`${c.n}. `, { bold: true }), run(`${c.item.prompt.replace(/\s+/g, ' ').trim().slice(0, 110)}  `), ...(ans ? [run(`→ ${ans}`, { bold: true })] : [])] }));
+      if (c.item.solution) body.push(...htmlBlocks(c.item.solution, { imgs, indent: 6 }));
+    }
+  }
+
+  const doc = new Document({
+    styles: { default: { document: { run: { font: FONT, size: SIZE } } } },
+    sections: [{ properties: { page: { margin: { top: mmTw(10), bottom: mmTw(10), left: mmTw(15), right: mmTw(15) } } }, children: body }],
   });
   return Packer.toBlob(doc);
 }

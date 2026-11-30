@@ -124,6 +124,26 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
   const sharedOrders = (plan: HalvesPlan, forItems: PrintItem[], base: string, withQr: boolean) =>
     Object.fromEntries(sharedKeys.map(v => [v, halvesOrder(plan, forItems, qShuffle ? variantSeed(base, v) : null, withQr)]));
 
+  /** Izvoz v Word: isti listi kot pri tisku (glava, okvir s krogci in QR kodo kot slika, naloge, rešitve). */
+  const exportWord = async () => {
+    setBusy(true); setError(null);
+    try {
+      const prep = await prepare();
+      if (!prep) return;
+      const { buildPrintDocx } = await import('@/lib/quizDocx');
+      const blob = await buildPrintDocx({
+        title, className: cls?.name, sheets: prep.list, noHead, noFrame,
+        solutions: withSolutions && hasSolutions ? (ab ? variantLayouts(prep.list) : [{ layout: layoutSheet(prep.printItems, null) }]) : null,
+      });
+      const name = `${title || 'Kviz'}${cls && (perStudent || scanShared) ? ` ${cls.name}` : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Kviz';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `${name}.docx`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (e) {
+      setError(`Izvoz v Word ni uspel: ${e instanceof Error ? e.message : String(e)}`);
+    } finally { setBusy(false); }
+  };
+
   /** Predogled: en list (ne cel razred) z vzorčnim imenom, datumom in QR kodo; pri dveh testih na list dva vzorčna testa. */
   const openPreview = async () => {
     setBusy(true); setError(null);
@@ -152,9 +172,8 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
     finally { setBusy(false); }
   };
 
-  const print = async () => {
-    setBusy(true); setError(null);
-    try {
+  /** Listi za tisk ali izvoz: izbor vprašanj (dva testa na list), seja za skener (po učencih / skupni list s skeniranjem). */
+  const prepare = async (): Promise<{ list: Sheet[]; exact: HalvesPlan | null; printItems: PrintItem[] } | null> => {
       const salt = Math.random().toString(36).slice(2, 10);
       let printItems = items;
       let exact: HalvesPlan | null = null;
@@ -167,7 +186,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
       }
       let list: Sheet[];
       if (perStudent) {
-        if (!cls) return;
+        if (!cls) return null;
         // dva testa na list: vrstni red vprašanj po učencih (številke po vrsti); shranjen v seji za skener in točkovanje
         const orders = exact ? Object.fromEntries(students.map((st, i) => [st.id, halvesOrder(exact!, printItems, qShuffle ? seedOf(salt, st.id, i) : null, true)])) : undefined;
         const variants = ab ? Object.fromEntries(students.map((st, i) => [st.id, variantOf(i)])) : undefined;
@@ -178,7 +197,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
       } else {
         const orders = exact ? sharedOrders(exact, printItems, salt, scanShared) : undefined;
         if (scanShared) {
-          if (!cls) return;
+          if (!cls) return null;
           // seja s skupnimi listi: list ima QR kodo »-X« / »-A« / »-B«; učenca izbereš pri skeniranju
           const k = (v: string) => `${SHARED_SHEET}${v.toLowerCase()}`;
           const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt,
@@ -190,6 +209,15 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
           list = await buildSheets(printItems, undefined, salt, undefined, orders);
         }
       }
+      return { list, exact, printItems };
+  };
+
+  const print = async () => {
+    setBusy(true); setError(null);
+    try {
+      const prep = await prepare();
+      if (!prep) return;
+      const { list, exact, printItems } = prep;
       const style = document.createElement('style');
       // odmik zgoraj/spodaj tudi na nadaljnjih straneh; številčenje strani le pri skupnem listu
       // (pri listih po učencih bi se štetje nadaljevalo čez vse učence — to bi motilo)
@@ -341,6 +369,11 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
           title="Prikaže, kako bo list videti na papirju (brez tiskanja in brez ustvarjanja seje)"
           style={{ fontSize: '13px', padding: '9px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--forest)', cursor: canPrint ? 'pointer' : 'not-allowed', opacity: canPrint ? 1 : 0.5 }}>
           👁 Predogled
+        </button>
+        <button onClick={() => void exportWord()} disabled={!canPrint}
+          title={`Prenese iste liste kot tisk kot Wordov dokument (.docx): glava, okvir s krogci in QR kodo, naloge${perStudent || scanShared ? ' — tako kot tisk ustvari sejo za skener' : ''}${halves ? '; vsak test na svoji strani (dva testa na list le pri tisku)' : ''}`}
+          style={{ fontSize: '13px', padding: '9px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--forest)', cursor: canPrint ? 'pointer' : 'not-allowed', opacity: canPrint ? 1 : 0.5 }}>
+          ⬇ Izvozi v Word
         </button>
         <button onClick={() => void print()} disabled={!canPrint}
           style={{ fontSize: '13px', fontWeight: 600, padding: '9px 18px', borderRadius: 'var(--r-sm)', border: 'none', background: 'var(--forest)', color: '#fff', cursor: canPrint ? 'pointer' : 'not-allowed', opacity: canPrint ? 1 : 0.5 }}>
