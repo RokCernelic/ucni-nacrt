@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { frameGeometry, layoutSheet, type PrintItem, type SheetItem, type SheetLayout } from '@/lib/quiz/printSheet';
+import { frameGeometry, layoutSheet, freeRows, type PrintItem, type SheetItem, type SheetLayout } from '@/lib/quiz/printSheet';
 import { SheetHead, FrameView, ItemBody, type Sheet } from './QuizSheetParts';
 
 /*
@@ -81,7 +81,7 @@ function balance<T>(seg: T[], h: (x: T) => number): { split: number; height: num
  * Zaporedno polnjenje polovic (vrstni red ostane): izbirne naloge v dveh stolpcih — na prvo polovico kolikor jih gre,
  * ostale na naslednjo —, nato ostale naloge čez celo širino pod njimi. Vrne polovice ali null, če se kaj ne prilega.
  */
-function packHalves<T>(order: T[], isChoice: (x: T) => boolean, h: (x: T) => number, caps: number[]): HalfPart<T>[] | null {
+function packHalves<T>(order: T[], isChoice: (x: T) => boolean, h: (x: T) => number, caps: number[], isHalf: (x: T) => boolean = () => false): HalfPart<T>[] | null {
   const choice = order.filter(isChoice), free = order.filter(x => !isChoice(x));
   const parts: HalfPart<T>[] = caps.map(() => ({ left: [], right: [], free: [] }));
   const used = caps.map(() => 0);
@@ -99,10 +99,12 @@ function packHalves<T>(order: T[], isChoice: (x: T) => boolean, h: (x: T) => num
     used[p] = fit.height; i = fit.k;
     if (i < choice.length) p++;
   }
-  for (const x of free) {
-    while (p < caps.length && used[p] + h(x) > caps[p] + 1e-6) p++;
+  // ostale naloge po vrsticah: dve zaporedni dvostolpični nalogi sta v isti vrstici (višja določa višino vrstice)
+  for (const row of freeRows(free.map(x => ({ x, item: { half: isHalf(x) } })))) {
+    const rh = Math.max(...row.map(r => h(r.x)));
+    while (p < caps.length && used[p] + rh > caps[p] + 1e-6) p++;
     if (p >= caps.length) return null;
-    parts[p].free.push(x); used[p] += h(x);
+    parts[p].free.push(...row.map(r => r.x)); used[p] += rh;
   }
   return parts;
 }
@@ -119,7 +121,7 @@ export function findOrder(items: PrintItem[], m: Measured, withQr: boolean, seed
   const h = (i: PrintItem) => m.heights[i.id] ?? 0;
   const attempt = (c: PrintItem[], f: PrintItem[]): string[] | null => {
     const seq = [...c, ...f];
-    return packHalves(seq, i => i.choice, h, caps) ? seq.map(i => i.id) : null;
+    return packHalves(seq, i => i.choice, h, caps, i => !!i.half) ? seq.map(i => i.id) : null;
   };
   if (seed) {
     const rng = mulberry(seed);
@@ -151,7 +153,7 @@ export function planFor(items: PrintItem[], m: Measured, withQr: boolean): Halve
     const kept = list.map(c => c.item as PrintItem);
     const caps = capsFor(layoutSheet(kept, null), m, withQr);
     // hitra spodnja meja: izbirne v dveh stolpcih vsaj polovico svoje višine, ostale vso
-    if (list.reduce((s, c) => s + hOf(c) / (c.item.choice ? 2 : 1), 0) > caps.reduce((a, b) => a + b, 0) + 1e-6) return false;
+    if (list.reduce((s, c) => s + hOf(c) / (c.item.choice || c.item.half ? 2 : 1), 0) > caps.reduce((a, b) => a + b, 0) + 1e-6) return false;
     return !!findOrder(kept, m, withQr, null);
   };
 
@@ -229,7 +231,7 @@ export function useHalvesPlan(items: PrintItem[], enabled: boolean, withQr: bool
     <div ref={ref} className="pqz-preview pqz-hbox pqz-hmeasure" aria-hidden>
       <div data-h style={{ display: 'flow-root' }}><SheetHead sheet={sample} title={title} placeholder /></div>
       {seq.map(c => (
-        <div data-i={c.item.id} key={c.item.id} style={{ display: 'flow-root', width: `${c.item.choice ? COL_W : FULL_W}mm` }}>
+        <div data-i={c.item.id} key={c.item.id} style={{ display: 'flow-root', width: `${c.item.choice || c.item.half ? COL_W : FULL_W}mm` }}>
           <div className="pqz-hitem" style={hGap(c.item)}><ItemBody c={c} /></div>
         </div>
       ))}
@@ -247,6 +249,8 @@ export interface HalvesEdit {
   /** vlečenje razmika: `gap` = razmik pod nalogo (dva testa na list), `space` = prostor za odgovor; null = privzeto */
   onSpacing?: (questionId: string, kind: 'gap' | 'space', mm: number | null) => void;
   onImg?: (questionId: string, index: number, layout: import('@/lib/quiz/types').ImgLayout | null) => void;
+  /** dvostolpična naloga (pol širine; naslednja dvostolpična gre zraven) — velja tudi na listu A4 */
+  onHalf?: (questionId: string, half: boolean) => void;
 }
 
 /** privzeti razmik pod nalogo pri dveh testih na list (globals.css: .pqz-hitem) */
@@ -297,7 +301,7 @@ function HalfView({ sheet, part, plan, title, className, placeholder, edit }: {
 }) {
   // številke so po vrsti v bralnem redu: levi stolpec navzdol, nato desni, nato naloge čez celo širino, nato hrbtna stran
   const seq = [...sheet.layout.choice, ...sheet.layout.free];
-  const parts = packHalves(seq, c => c.item.choice, c => plan.m.heights[c.item.id] ?? 0, capsFor(sheet.layout, plan.m, !!sheet.qr))
+  const parts = packHalves(seq, c => c.item.choice, c => plan.m.heights[c.item.id] ?? 0, capsFor(sheet.layout, plan.m, !!sheet.qr), c => !!c.item.half)
     ?? [{ left: sheet.layout.choice, right: [], free: sheet.layout.free }, { left: [], right: [], free: [] }];
   const { left, right, free } = parts[part - 1];
   const items = (list: SheetItem[]) => (
@@ -305,6 +309,12 @@ function HalfView({ sheet, part, plan, title, className, placeholder, edit }: {
       {list.map(c => edit ? (
         <div className={`pqz-hitem pqz-ed-item${edit.activeId === c.item.id ? ' is-active' : ''}`} key={c.n} style={hGap(c.item)} onClick={() => edit.onOpen(c.item.id)} title="Klikni za urejanje naloge">
           <ItemBody c={c} onImg={edit.onImg ? (i, L) => edit.onImg!(c.item.id, i, L) : undefined} />
+          {edit.onHalf && !c.item.choice && (
+            <span className="pqz-ed-tools" onClick={e => e.stopPropagation()}>
+              <button title={c.item.half ? 'Čez celo širino' : 'Dvostolpično: naloga v pol širine; naslednja dvostolpična naloga se postavi zraven (velja tudi na listu A4)'}
+                onClick={() => edit.onHalf!(c.item.id, !c.item.half)} style={c.item.half ? { background: '#e9f1fb' } : undefined}>{c.item.half ? '▭' : '◫'}</button>
+            </span>
+          )}
           <HalfGapHandle c={c} edit={edit} />
         </div>
       ) : <div className="pqz-hitem" key={c.n} style={hGap(c.item)}><ItemBody c={c} /></div>)}
@@ -319,7 +329,9 @@ function HalfView({ sheet, part, plan, title, className, placeholder, edit }: {
         </>
       )}
       {(left.length > 0 || right.length > 0) && <div className="pqz-hcols"><div className="pqz-hcol">{items(left)}</div><div className="pqz-hcol">{items(right)}</div></div>}
-      {free.length > 0 && <div className="pqz-hfree">{items(free)}</div>}
+      {free.length > 0 && <div className="pqz-hfree">{freeRows(free).map(row => row[0].item.half
+        ? <div className="pqz-row2" key={`r${row[0].n}`}>{row.map(c => <div key={c.n} style={{ minWidth: 0 }}>{items([c])}</div>)}</div>
+        : <div key={row[0].n}>{items(row)}</div>)}</div>}
     </>
   );
 }

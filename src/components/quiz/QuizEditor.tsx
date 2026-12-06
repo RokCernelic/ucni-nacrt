@@ -703,7 +703,7 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
           </div>
         )}
         {view === 'halves' && <QuizHalvesPreview quiz={draft} tasksById={taskById} activeId={drawerOpen ? active : null} onOpen={id => { flush(); setActive(id); }}
-          onSpacing={(id, kind, mm) => setSpacing(id, kind === 'gap' ? 'gapHalf' : 'space', mm)} onImg={setImg} />}
+          onSpacing={(id, kind, mm) => setSpacing(id, kind === 'gap' ? 'gapHalf' : 'space', mm)} onImg={setImg} onHalf={setHalf} />}
         {view === 'list' && <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {draft.questions.map((q, i) => {
             const dup = () => setQuestions([...draft.questions.slice(0, i + 1), cloneQuestion(q), ...draft.questions.slice(i + 1)]);
