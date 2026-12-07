@@ -288,9 +288,13 @@ function HalfGapHandle({ c, edit }: { c: SheetItem; edit: HalvesEdit }) {
     <span className={`pqz-ed-hgap${label ? ' is-drag' : ''}`} style={{ bottom: free ? `-${gap / 2}mm` : `-${gap}mm` }}
       title={free ? 'Povleci: prostor za odgovor · dvoklik: privzeto' : 'Povleci: razmik do naslednje naloge · dvoklik: privzeto'}
       onClick={e => e.stopPropagation()}
-      onDoubleClick={e => { e.stopPropagation(); edit.onSpacing!(c.item.id, free ? 'space' : 'gap', null); }}
+      onDoubleClick={e => { e.stopPropagation(); edit.onSpacing!(c.item.id, free ? 'space' : 'gap', null); if (free) edit.onSpacing!(c.item.id, 'gap', null); }}
       onPointerDown={e => free
-        ? dragMm(e, c.item.space, mm => edit.onSpacing!(c.item.id, 'space', mm), setLabel, mm => `prostor za odgovor ${fmtMm(mm)}`, 0, 120)
+        // vleče se prostor za odgovor; pod 0 se manjša še razmik do naslednje naloge (do 0)
+        ? dragMm(e, c.item.space + gap, mm => {
+            if (mm >= gap) { edit.onSpacing!(c.item.id, 'space', mm - gap); edit.onSpacing!(c.item.id, 'gap', c.item.gapHalf ?? null); }
+            else { edit.onSpacing!(c.item.id, 'space', 0); edit.onSpacing!(c.item.id, 'gap', mm); }
+          }, setLabel, mm => (mm >= gap ? `prostor za odgovor ${fmtMm(mm - gap)}` : `razmik ${fmtMm(mm)}`), 0, 120 + gap)
         : dragMm(e, gap, mm => edit.onSpacing!(c.item.id, 'gap', mm), setLabel, mm => `razmik ${fmtMm(mm)}`, 0, 40)}>
       {label && <em>{label}</em>}
     </span>

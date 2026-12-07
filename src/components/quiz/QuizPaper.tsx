@@ -151,9 +151,13 @@ export default function QuizPaper({ quiz, tasksById, activeId, onOpen, onMove, o
           <span className={`pqz-ed-hgap${drag?.id === it.id ? ' is-drag' : ''}`} style={{ bottom: handleBottom }}
             title={free ? 'Povleci: prostor za odgovor · dvoklik: privzeto' : 'Povleci: razmik do naslednje naloge · dvoklik: privzeto'}
             onClick={e => e.stopPropagation()}
-            onDoubleClick={e => { e.stopPropagation(); onSpacing(it.id, free ? 'space' : 'gap', null); }}
+            onDoubleClick={e => { e.stopPropagation(); onSpacing(it.id, free ? 'space' : 'gap', null); if (free) onSpacing(it.id, 'gap', null); }}
             onPointerDown={e => free
-              ? startDrag(e, it.id, space, mm => onSpacing(it.id, 'space', clampSpace(mm)), mm => `prostor za odgovor ${fmt(mm)}`)
+              // vleče se prostor za odgovor; pod 0 se manjša še razmik do naslednje naloge (do 0)
+              ? startDrag(e, it.id, space + gap, mm => {
+                  if (mm >= gap) { onSpacing(it.id, 'space', clampSpace(mm - gap)); onSpacing(it.id, 'gap', it.gapAfter ?? null); }
+                  else { onSpacing(it.id, 'space', 0); onSpacing(it.id, 'gap', Math.max(0, mm)); }
+                }, mm => (mm >= gap ? `prostor za odgovor ${fmt(clampSpace(mm - gap))}` : `razmik ${fmt(Math.max(0, mm))}`), 'y', 1, 0, 240 + gap)
               : startDrag(e, it.id, gap, mm => onSpacing(it.id, 'gap', mm), mm => `razmik ${fmt(mm)}`, 'y', 1, 0, 80)}>
             {drag?.id === it.id && <em>{drag.label}</em>}
           </span>
