@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { frameGeometry, layoutSheet, freeRows, type PrintItem, type SheetItem, type SheetLayout } from '@/lib/quiz/printSheet';
+import { frameGeometry, qrOnly, layoutSheet, freeRows, type PrintItem, type SheetItem, type SheetLayout } from '@/lib/quiz/printSheet';
 import { SheetHead, FrameView, ItemBody, type Sheet } from './QuizSheetParts';
 
 /*
@@ -58,7 +58,8 @@ function shuffled<T>(arr: T[], rng: () => number): T[] {
 
 /** Višini polovic testa: [sprednja, hrbtna]. Sprednja je nižja zaradi glave in okvira z odgovori. */
 function capsFor(layoutForFrame: SheetLayout, m: Measured, withQr: boolean): number[] {
-  const frameH = layoutForFrame.choice.length > 0 || withQr ? frameGeometry(layoutForFrame, withQr).h + 4 : 0;
+  // samo QR koda: naloge tečejo ob njej (ožje) — rezerva za nekaj višjo prvo nalogo
+  const frameH = qrOnly(layoutForFrame, withQr) ? 6 : layoutForFrame.choice.length > 0 || withQr ? frameGeometry(layoutForFrame, withQr).h + 4 : 0;
   return [INNER - m.head - frameH, INNER];
 }
 

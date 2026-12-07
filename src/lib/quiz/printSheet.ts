@@ -237,8 +237,12 @@ export interface FrameGeometry {
   cells: { n: number; multi: boolean; x: number; y: number; bubbles: { letter: string; optionId: string; cx: number; cy: number }[] }[];
 }
 
+/** Brez nalog s krogci: namesto okvirja le QR koda (desno zgoraj), naloge tečejo ob njej. */
+export const qrOnly = <T extends LayoutItem>(layout: SheetLayout<T>, withQr: boolean) => withQr && layout.choice.length === 0;
+
 export function frameGeometry<T extends LayoutItem>(layout: SheetLayout<T>, withQr: boolean): FrameGeometry {
   const F = FRAME;
+  if (qrOnly(layout, withQr)) return { w: F.qr, h: F.qr, rows: 0, colW: 0, bub: 0, cells: [], marks: [], qr: { x: 0, y: 0, size: F.qr } };
   const n = layout.choice.length;
   const rows = Math.max(1, Math.ceil(n / 4));
   const areaW = F.w - F.padX - (withQr ? F.qr + F.qrGap : 0) - F.padX;

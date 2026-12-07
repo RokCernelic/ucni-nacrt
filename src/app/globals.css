@@ -316,6 +316,8 @@ html.printing-questions .print-questions.ldn, .ldn.ldn-measure { font-size: 9pt;
 .pqz-preview .pqz-n { display: flex; align-items: center; justify-content: flex-end; font-weight: 700; font-size: 8.5pt; }
 .pqz-preview .pqz-bub { box-sizing: border-box; border: .35mm solid #000; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 6.5pt; color: #bbb; }
 .pqz-preview .pqz-qr { image-rendering: pixelated; }
+/* list brez krogcev: le QR koda desno zgoraj, naloge tečejo ob njej */
+.pqz-qronly { float: right; display: block; margin: 0 0 2mm 4mm; image-rendering: pixelated; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pqz-preview .pqz-list { margin: 0 0 2mm; }
 .pqz-preview .pqz-cols2 { column-count: 2; column-gap: 8mm; }
 .pqz-preview .pqz-item { margin-bottom: 7mm; break-inside: avoid; }
@@ -419,4 +421,4 @@ html.drawer-resizing { cursor: col-resize; user-select: none; }
 /* tisk kviza »Brez glave«: brez vrstice z razredom, naslovom, datumom in imenom (stran z rešitvami ostane z glavo) */
 .pqz-nohead .pqz-sheet > .pqz-head, .pqz-nohead .pqz-half > .pqz-head { display: none !important; }
 /* tisk kviza »Brez okvirja z odgovori«: brez krogcev, kvadratkov in QR kode (lista ni mogoče skenirati) */
-.pqz-noframe .pqz-grid, .pqz-noframe .pqz-scanhint { display: none !important; }
+.pqz-noframe .pqz-grid, .pqz-noframe .pqz-qronly, .pqz-noframe .pqz-scanhint { display: none !important; }

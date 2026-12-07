@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Rich } from '@/components/tasks/ui';
 import type { ImgLayout } from '@/lib/quiz/types';
-import { frameGeometry, FRAME, type SheetLayout, type SheetItem } from '@/lib/quiz/printSheet';
+import { frameGeometry, qrOnly, FRAME, type SheetLayout, type SheetItem } from '@/lib/quiz/printSheet';
 import OptText, { optPlain } from '@/components/OptText';
 
 /** En list za tisk: ime (ali prazna črta), QR (po učencih) in razpored vprašanj. */
@@ -33,6 +33,8 @@ export function FrameView({ sheet: sh }: { sheet: Sheet }) {
   if (!(sh.layout.choice.length > 0 || sh.qr)) return null;
   const g = frameGeometry(sh.layout, !!sh.qr);
   const mm = (v: number) => `${v}mm`;
+  // brez nalog s krogci: le QR koda desno zgoraj, naloge tečejo ob njej
+  if (qrOnly(sh.layout, !!sh.qr)) return <img className="pqz-qr pqz-qronly" src={sh.qr!} alt="" loading="eager" decoding="sync" style={{ width: mm(g.w), height: mm(g.h) }} />;
   return (
     <div className="pqz-grid" style={{ width: mm(g.w), height: mm(g.h) }}>
       {g.marks.map(([x, y], i) => <i key={i} className="pqz-mark" style={{ left: mm(x - 2), top: mm(y - 2) }} />)}

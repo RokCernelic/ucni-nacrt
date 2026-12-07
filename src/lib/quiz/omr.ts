@@ -272,6 +272,8 @@ export function readSheet(g: Gray, geom: FrameGeometry, qr: QrCorners): SheetRea
     [[q.x, q.y], [q.x + q.size, q.y], [q.x, q.y + q.size], [q.x + q.size, q.y + q.size]],
     [qr.topLeft, qr.topRight, qr.bottomLeft, qr.bottomRight],
   );
+  // list brez krogcev (le QR koda): ni kaj brati
+  if (!geom.cells.length) return { H: H0, cells: [], marks: [] };
   const pxPerMm = Math.hypot(qr.topRight[0] - qr.topLeft[0], qr.topRight[1] - qr.topLeft[1]) / q.size;
   const side = 4 * pxPerMm;
   const marks: Pt[] = [];
@@ -376,7 +378,7 @@ export function locate(rgba: Uint8ClampedArray, w: number, h: number, g: Gray = 
 
 /** 2. korak: ko poznamo razpored lista (iz seje), prebere krogce. */
 export function readLocated(g: Gray, geom: FrameGeometry, loc: Located): SheetReading | null {
-  if (loc.marks) {
+  if (loc.marks && geom.marks.length === 4) {
     // preveri, da se najdeni kvadratki ujemajo z razmerjem stranic okvirja
     const off = FRAME.markInset + FRAME.mark / 2;
     const est = estimateFrameH(loc.marks, FRAME.w, off);

@@ -1,11 +1,11 @@
 import {
-  AlignmentType, BorderStyle, Document, ImageRun, Math as DocxMath, MathFraction, MathRadical, MathRoundBrackets, MathRun, MathSubScript,
+  AlignmentType, BorderStyle, Document, HorizontalPositionAlign, HorizontalPositionRelativeFrom, ImageRun, TextWrappingSide, TextWrappingType, VerticalPositionRelativeFrom, Math as DocxMath, MathFraction, MathRadical, MathRoundBrackets, MathRun, MathSubScript,
   MathSubSuperScript, MathSuperScript, Packer, PageBreak, Paragraph, Table, TableCell, TableRow, TabStopType, TextRun, WidthType,
   type MathComponent, type ParagraphChild,
 } from 'docx';
 import type { Quiz } from '@/lib/quiz/types';
 import type { Task } from '@/lib/tasks/types';
-import { itemsFromQuiz, itemsFromTasks, layoutSheet, frameGeometry, FRAME, type SheetLayout, type PrintItem, type SheetItem } from '@/lib/quiz/printSheet';
+import { itemsFromQuiz, itemsFromTasks, layoutSheet, frameGeometry, qrOnly, FRAME, type SheetLayout, type PrintItem, type SheetItem } from '@/lib/quiz/printSheet';
 import { sanitizeRichHtml } from '@/lib/richText';
 import { optHtml } from '@/lib/optText';
 import { htmlToPlain } from '@/lib/tasks/toQuiz';
@@ -313,7 +313,7 @@ async function frameImage(layout: SheetLayout, qr: string | null): Promise<Img &
   c.width = Math.round(g.w * S); c.height = Math.round(g.h * S);
   const x = c.getContext('2d')!;
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-  x.strokeStyle = '#999'; x.lineWidth = 0.3 * S; x.strokeRect(0.15 * S, 0.15 * S, c.width - 0.3 * S, c.height - 0.3 * S);
+  if (g.marks.length) { x.strokeStyle = '#999'; x.lineWidth = 0.3 * S; x.strokeRect(0.15 * S, 0.15 * S, c.width - 0.3 * S, c.height - 0.3 * S); }
   x.fillStyle = '#000';
   for (const [mx, my] of g.marks) x.fillRect((mx - 2) * S, (my - 2) * S, 4 * S, 4 * S);
   x.textBaseline = 'middle';
@@ -371,8 +371,14 @@ export async function buildPrintDocx(o: {
     }
     if (!o.noFrame && (sh.layout.choice.length > 0 || sh.qr)) {
       const f = await frameImage(sh.layout, sh.qr);
-      body.push(new Paragraph({ ...brk(), alignment: AlignmentType.CENTER, spacing: { after: 160 },
-        children: [new ImageRun({ type: 'png', data: f.data, transformation: { width: Math.round(mmPx(f.wMm)), height: Math.round(mmPx(f.hMm)) } })] }));
+      const transformation = { width: Math.round(mmPx(f.wMm)), height: Math.round(mmPx(f.hMm)) };
+      // brez nalog s krogci: le QR koda desno zgoraj, besedilo nalog teče ob njej
+      if (qrOnly(sh.layout, !!sh.qr)) body.push(new Paragraph({ ...brk(), spacing: { after: 0 }, children: [new ImageRun({ type: 'png', data: f.data, transformation,
+        floating: { horizontalPosition: { relative: HorizontalPositionRelativeFrom.MARGIN, align: HorizontalPositionAlign.RIGHT },
+          verticalPosition: { relative: VerticalPositionRelativeFrom.PARAGRAPH, offset: 0 },
+          wrap: { type: TextWrappingType.SQUARE, side: TextWrappingSide.LEFT }, margins: { left: 4 * 36000, bottom: 2 * 36000 } } })] }));
+      else body.push(new Paragraph({ ...brk(), alignment: AlignmentType.CENTER, spacing: { after: 160 },
+        children: [new ImageRun({ type: 'png', data: f.data, transformation })] }));
     }
     // izbirne naloge v dveh stolpcih (po stolpcih od zgoraj navzdol, kot na listu)
     const ch = sh.layout.choice;
