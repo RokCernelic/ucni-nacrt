@@ -3,6 +3,7 @@ import type { Quiz, ImgLayout } from './types';
 import { questionMatchesTask } from '@/lib/tasks/fromQuestion';
 import { stripDuplicateChoices } from '@/lib/tasks/choices';
 import { taskHtml, autoAnswerText } from '@/lib/tasks/display';
+import { promptText } from '@/lib/tasks/toQuiz';
 
 /** Vprašanje na tiskanem kvizu: izbirno (krogci A–F na vrhu) ali prosto (račun / zapis odgovora). */
 export interface PrintItem {
@@ -85,8 +86,7 @@ export function itemsFromQuiz(quiz: Quiz, tasksById?: Map<string, Task>): PrintI
     // vprašanje je enako nalogi v bazi → natisne se obogateno besedilo naloge (formule, oblikovanje), sicer navadno besedilo
     const fromBank = !!t && q.kind !== 'open' && questionMatchesTask(q, t);
     const bankHtml = fromBank ? (stripDuplicateChoices(t!)?.body ?? t!.body) : null;
-    const unitNote = q.kind === 'numeric' && q.unit && q.prompt.includes(`(odgovor v ${q.unit})`) ? `<p>(odgovor v ${esc(q.unit)})</p>` : '';
-    const html = bankHtml != null && hasText(bankHtml) ? bankHtml + unitNote : `<p>${plainHtml(q.prompt)}</p>${img}`;
+    const html = bankHtml != null && hasText(bankHtml) ? bankHtml : `<p>${plainHtml(promptText(q))}</p>${img}`;
     const gap = { ...(q.gapAfter != null ? { gapAfter: q.gapAfter } : {}), ...(q.gapHalf != null ? { gapHalf: q.gapHalf } : {}), ...(quiz.sheet?.hidePoints ? { hidePoints: true } : {}), ...(q.imgs?.some(Boolean) ? { imgs: q.imgs } : {}), ...(q.half ? { half: true } : {}) };
     // naloga »več možnosti« iz banke (v kvizu odprto vprašanje): na listu dobi krogce, skener jo točkuje
     if (q.kind === 'open' && t) {

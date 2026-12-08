@@ -53,6 +53,16 @@ export const quizReady = (t: Task) =>
  * Naloge → vprašanja kviza. Vse naloge gredo zraven: izbirne (ena pravilna) na začetek,
  * nato številske in odprte (te učitelj pregleda ročno), v izvirnem vrstnem redu.
  */
+/**
+ * Besedilo vprašanja brez pripisa »(odgovor v enota)«, ki so ga starejši kvizi samodejno dodali številskim nalogam.
+ * Izpiše se samo besedilo, ki ga je zapisal učitelj.
+ */
+export function promptText(q: { kind: string; prompt: string; unit?: string }): string {
+  if (q.kind !== 'numeric' || !q.unit) return q.prompt;
+  const note = `\n(odgovor v ${q.unit})`;
+  return q.prompt.endsWith(note) ? q.prompt.slice(0, -note.length) : q.prompt;
+}
+
 export function tasksToQuestions(tasks: Task[]): { questions: Question[]; skipped: Task[] } {
   const choice: Question[] = [];
   const rest: Question[] = [];
@@ -63,7 +73,6 @@ export function tasksToQuestions(tasks: Task[]): { questions: Question[]; skippe
     if (quizReady(t) && t.answer_kind !== 'numeric') {
       choice.push({ ...base, kind: 'mc', prompt, options: t.options!.map(o => ({ id: o.id, text: o.text })), correct: t.correct });
     } else if (quizReady(t)) {
-      if (t.unit && !prompt.includes(`(odgovor v ${t.unit})`)) prompt += `\n(odgovor v ${t.unit})`;
       rest.push({ ...base, kind: 'numeric', prompt, correct: t.correct!.trim(), tolerance: t.tolerance ?? 0, ...(t.unit ? { unit: t.unit } : {}) });
     } else if (t.answer_kind === 'gap' || t.answer_kind === 'match') {
       // vstavljanje besed, povezovanje: odprto vprašanje (ročni pregled) s črtami oz. tabelo stolpcev

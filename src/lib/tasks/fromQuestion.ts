@@ -1,5 +1,5 @@
 import { emptyTask, type Task, type TaskDraft, type AnswerKind } from './types';
-import { tasksToQuestions } from './toQuiz';
+import { tasksToQuestions, promptText } from './toQuiz';
 import type { Question } from '@/lib/quiz/types';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -35,7 +35,7 @@ export function questionToDraft(q: Question, opts: { base?: Task; parentId?: str
 }
 
 const pick = (q: Question) => JSON.stringify({
-  k: q.kind, p: q.prompt, pts: q.points, img: q.image ?? null,
+  k: q.kind, p: promptText(q), pts: q.points, img: q.image ?? null,
   o: q.kind === 'mc' ? q.options.map(o => [o.id, o.text]) : null, c: q.kind === 'mc' ? q.correct : q.kind === 'numeric' ? q.correct : null,
   t: q.kind === 'numeric' ? q.tolerance : null, a: q.kind === 'open' ? (q.answer ?? '') : null, h: q.kind === 'open' ? (q.html ?? '') : null,
 });

@@ -10,6 +10,7 @@ import { seededOrder } from '@/lib/quiz/shuffle';
 import { formatNumber } from '@/lib/quiz/format';
 import { ceilPct, gradeColor } from '@/lib/quiz/format';
 import OptText from '@/components/OptText';
+import { promptText } from '@/lib/tasks/toQuiz';
 
 const LETTERS = 'ABCDEF';
 const page: React.CSSProperties = { minHeight: '100vh', background: '#f4f2ee', fontFamily: 'var(--font-sans)', color: 'var(--ink)', display: 'flex', flexDirection: 'column' };
@@ -192,7 +193,7 @@ function QuestionBody({ code, q, selected, locked, shuffleSeed, onPick, onNumeri
   return (
     <div style={{ ...card, maxWidth: '860px' }}>
       {header}
-      <div style={{ fontSize: 'clamp(22px, 3.2vw, 30px)', fontWeight: 600, lineHeight: 1.35, whiteSpace: 'pre-wrap' }}>{q.prompt}</div>
+      <div style={{ fontSize: 'clamp(22px, 3.2vw, 30px)', fontWeight: 600, lineHeight: 1.35, whiteSpace: 'pre-wrap' }}>{promptText(q)}</div>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {img && <img src={img} alt="" style={{ display: 'block', maxWidth: '100%', maxHeight: '40vh', margin: '16px auto 0', borderRadius: '12px' }} />}
       {q.hasImage && !img && <div style={{ height: '160px', margin: '16px 0 0', borderRadius: '12px', background: '#eee' }} />}

@@ -8,6 +8,7 @@ import { formatNumber, gradeColor, dateTimeLabel, ceilPct } from '@/lib/quiz/for
 import type { PaperInfo } from '@/lib/quiz/paperSession';
 import { withManualQuestions } from '@/lib/quiz/sessionApi';
 import type { Question, McQuestion } from '@/lib/quiz/types';
+import { promptText } from '@/lib/tasks/toQuiz';
 
 type Result =
   | { status: 'not_found' }
@@ -146,7 +147,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
             return (
               <li key={c.n}>
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'baseline' }}>
-                  <div style={{ flex: 1, fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{c.n}.</b> {q.prompt}</div>
+                  <div style={{ flex: 1, fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{c.n}.</b> {promptText(q)}</div>
                   {okPct !== null && <b style={{ fontSize: '13px', color: gradeColor(okPct), whiteSpace: 'nowrap' }}>{okPct} % pravilno</b>}
                 </div>
                 {q.image && (/* eslint-disable-next-line @next/next/no-img-element */
@@ -185,7 +186,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
           <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {freeSols.map(({ n, q, sol }) => (
               <li key={n}>
-                <div style={{ fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{n}.</b> {q.prompt}</div>
+                <div style={{ fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{n}.</b> {promptText(q)}</div>
                 {q.image && (/* eslint-disable-next-line @next/next/no-img-element */
                   <img src={q.image} alt="" style={{ maxWidth: '100%', maxHeight: '220px', marginTop: '6px', borderRadius: 'var(--r-sm)' }} />)}
                 <div style={{ marginTop: '6px', padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--green-ok)', fontSize: '14px', whiteSpace: 'pre-wrap' }}>

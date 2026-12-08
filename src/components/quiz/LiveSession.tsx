@@ -23,6 +23,7 @@ import type { PaperInfo } from '@/lib/quiz/paperSession';
 import { ceilPct } from '@/lib/quiz/format';
 import { gradeColor } from '@/lib/quiz/format';
 import OptText from '@/components/OptText';
+import { promptText } from '@/lib/tasks/toQuiz';
 
 const LETTERS = 'ABCDEF';
 
@@ -61,7 +62,7 @@ export function QuestionView({ q, index, total, revealed, counts, answeredCount 
       <div style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: '10px' }}>
         Vprašanje {index + 1} / {total} · {pointsLabel(q.points)}
       </div>
-      <div style={{ fontFamily: 'var(--font-sans)', fontSize: 'clamp(22px, 2.6vw, 34px)', fontWeight: 600, color: 'var(--ink)', lineHeight: 1.3, whiteSpace: 'pre-wrap' }}>{q.prompt}</div>
+      <div style={{ fontFamily: 'var(--font-sans)', fontSize: 'clamp(22px, 2.6vw, 34px)', fontWeight: 600, color: 'var(--ink)', lineHeight: 1.3, whiteSpace: 'pre-wrap' }}>{promptText(q)}</div>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {q.image && <img src={q.image} alt="" style={{ display: 'block', maxWidth: '100%', maxHeight: '38vh', marginTop: '16px', borderRadius: 'var(--r-md)', border: '1px solid var(--hairline)' }} />}
 
