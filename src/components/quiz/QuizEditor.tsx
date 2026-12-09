@@ -659,16 +659,6 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
                   <option value="x">Enak list za vse</option>
                   <option value="u">Za vsakega učenca svoj test</option>
                 </select>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', opacity: needClass ? 1 : 0.5 }}>
-                  <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Razred</span>
-                  <select value={printClassId} disabled={!needClass} onChange={e => { setPickedClass(e.target.value); try { localStorage.setItem('kviz-tisk-razred', e.target.value); } catch { /* ignore */ } }}
-                    style={{ ...small, cursor: needClass ? 'pointer' : 'default' }}
-                    title={!needClass ? 'Razred izbereš, ko je vklopljeno skeniranje ali list za vsakega učenca' : prefs.perStudent ? 'Razred: za vsakega učenca se natisne svoj list' : 'Razred, iz katerega izbereš učenca pri skeniranju'}>
-                    {classes.length === 0 && <option value="">— ni razredov —</option>}
-                    {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.school ? ` · ${c.school}` : ''}</option>)}
-                  </select>
-                  <span style={{ fontSize: '12px', minWidth: '96px', color: needClass && !printStudents.length ? '#b7791f' : 'var(--muted)' }}>{printStudents.length ? `${printStudents.length} učencev` : 'razred nima učencev'}</span>
-                </span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }} title="Velikost pisave nalog na listu (velja tudi za tisk in Word)">
                   <button onClick={() => setFont(fs - 0.5)} disabled={fs <= 7} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px' }}>A−</button>
                   <span style={{ fontSize: '12px', minWidth: '38px', textAlign: 'center', color: 'var(--ink)' }}>{String(fs).replace('.', ',')} pt</span>
@@ -684,6 +674,16 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
                 {chk(prefs.perStudent ? !prefs.noFrame : prefs.scanShared && !prefs.noFrame, v => setPrefs({ scanShared: v }), 'Omogoči skeniranje',
                   prefs.noFrame ? 'Brez okvirja z odgovori lista ni mogoče skenirati' : prefs.perStudent ? 'Listi za vsakega učenca imajo vedno QR kodo za skeniranje' : 'Na list se doda QR koda; pri skeniranju izbereš, kateri učenec je pisal ta list',
                   prefs.perStudent || prefs.noFrame)}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', opacity: needClass ? 1 : 0.5 }}>
+                  <span style={{ fontSize: '12px', color: 'var(--muted)' }}>za razred</span>
+                  <select value={printClassId} disabled={!needClass} onChange={e => { setPickedClass(e.target.value); try { localStorage.setItem('kviz-tisk-razred', e.target.value); } catch { /* ignore */ } }}
+                    style={{ ...small, cursor: needClass ? 'pointer' : 'default' }}
+                    title={!needClass ? 'Razred izbereš, ko je vklopljeno skeniranje ali list za vsakega učenca' : prefs.perStudent ? 'Razred: za vsakega učenca se natisne svoj list' : 'Razred, iz katerega izbereš učenca pri skeniranju'}>
+                    {classes.length === 0 && <option value="">— ni razredov —</option>}
+                    {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.school ? ` · ${c.school}` : ''}</option>)}
+                  </select>
+                  <span style={{ fontSize: '12px', minWidth: '96px', color: needClass && !printStudents.length ? '#b7791f' : 'var(--muted)' }}>{printStudents.length ? `${printStudents.length} učencev` : 'razred nima učencev'}</span>
+                </span>
                 {chk(prefs.shuffleQ && canShuffleQ, v => setPrefs({ shuffleQ: v }), 'Premešaj vprašanja', canShuffleQ ? 'Vrstni red vprašanj se premeša (po učencih oz. po verzijah A / B). Predogled kaže en primer.' : 'Pri enakem listu za vse se vprašanja ne mešajo (le pri listih po učencih ali verzijah A / B)', !canShuffleQ)}
                 {chk(prefs.shuffleO, v => setPrefs({ shuffleO: v }), 'Premešaj odgovore', 'Vrstni red možnosti pri izbirnih nalogah (ne pri da / ne). Predogled kaže en primer.')}
                 {chk(prefs.ab, v => setPrefs({ ab: v }), 'Verziji A in B', 'Dva različno premešana testa; oznaka verzije je ob naslovu')}
