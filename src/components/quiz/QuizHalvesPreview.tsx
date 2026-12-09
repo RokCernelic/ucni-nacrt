@@ -8,14 +8,16 @@ import { itemsFromQuiz, layoutSheet, sheetToken } from '@/lib/quiz/printSheet';
 import { questionsLabel } from '@/lib/quiz/format';
 import type { Quiz, ImgLayout } from '@/lib/quiz/types';
 import type { Task } from '@/lib/tasks/types';
+import { fontVar, type SheetPreview } from '@/lib/quiz/printPrefs';
 
 /**
  * Pogled »Dva testa na en A4« v urejevalniku kviza: tako bo videti natis dveh testov na list (zgoraj in spodaj,
  * sprednja in hrbtna stran), z vzorčnim imenom in QR kodo. Vprašanja, ki se ne prilegajo, so našteta spodaj.
  */
-export default function QuizHalvesPreview({ quiz, tasksById, onOpen, activeId, onSpacing, onImg, onHalf }: { quiz: Quiz; tasksById: Map<string, Task>; onOpen: (questionId: string) => void; activeId: string | null; onSpacing: (questionId: string, kind: 'gap' | 'space', mm: number | null) => void; onImg: (questionId: string, index: number, layout: ImgLayout | null) => void; onHalf?: (questionId: string, half: boolean) => void }) {
+export default function QuizHalvesPreview({ quiz, tasksById, onOpen, activeId, onSpacing, onImg, onHalf, preview: pv }: { quiz: Quiz; tasksById: Map<string, Task>; onOpen: (questionId: string) => void; activeId: string | null; onSpacing: (questionId: string, kind: 'gap' | 'space', mm: number | null) => void; onImg: (questionId: string, index: number, layout: ImgLayout | null) => void; onHalf?: (questionId: string, half: boolean) => void; preview?: SheetPreview }) {
   const items = useMemo(() => itemsFromQuiz(quiz, tasksById), [quiz, tasksById]);
-  const { plan, node } = useHalvesPlan(items, true, true, quiz.title);
+  const withQr = !pv || pv.withQr;
+  const { plan, node } = useHalvesPlan(items, true, withQr, quiz.title, pv?.fontSize);
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -27,10 +29,11 @@ export default function QuizHalvesPreview({ quiz, tasksById, onOpen, activeId, o
   const sheet = useMemo<Sheet | null>(() => {
     if (!plan) return null;
     const kept = items.filter(i => plan.keptIds.has(i.id));
-    const order = findOrder(kept, plan.m, true, null);
+    const order = findOrder(kept, plan.m, withQr, pv?.questions ? pv.seed : null);
     if (!order) return null;
-    return { key: 'dva-testa', name: 'IME IN PRIIMEK', qr, layout: layoutSheet(kept, null, { questions: false, options: false, order }) };
-  }, [plan, items, qr]);
+    return { key: 'dva-testa', name: pv ? pv.name : 'IME IN PRIIMEK', qr: withQr ? qr : null, ...(pv?.variant ? { variant: pv.variant } : {}), ...(pv && !pv.name ? { shared: true } : {}),
+      layout: layoutSheet(kept, pv?.options ? pv.seed : null, { questions: false, options: !!pv?.options, order }) };
+  }, [plan, items, qr, withQr, pv?.questions, pv?.options, pv?.seed, pv?.name, pv?.variant]);
 
   return (
     <div>
@@ -50,7 +53,7 @@ export default function QuizHalvesPreview({ quiz, tasksById, onOpen, activeId, o
             Merilo 1 : 1. Prva stran je sprednja, druga hrbtna stran lista; zgoraj en test, spodaj drug. Ime, datum in QR koda so vzorec. Klik na nalogo jo odpre, črtkane ločilne črte povlečeš za razmik.
           </p>
           <div style={{ overflowX: 'auto', margin: '0 -32px', padding: '4px 0 8px' }}>
-            <div className="pqz-preview pqz-ed pqz-halves-ed" style={{ display: 'flex', flexDirection: 'column', gap: '20px', alignItems: 'center' }}>
+            <div className={`pqz-preview pqz-ed pqz-halves-ed${pv?.hideCls ?? ''}`} style={{ display: 'flex', flexDirection: 'column', gap: '20px', alignItems: 'center', ...fontVar(pv?.fontSize) }}>
               <HalvesPages sheets={[sheet, sheet]} plan={plan} title={quiz.title} placeholder edit={{ onOpen, activeId, onSpacing, onImg, onHalf }} />
             </div>
           </div>

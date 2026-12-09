@@ -224,7 +224,7 @@ body {
 
 /* Natisni kviz (odgovorni obrazec + vprašanja, po učencih): na zaslonu skrito, ob tisku edino vidno (razred print-questions). */
 @media print {
-  .pqz-sheet { position: relative; box-sizing: border-box; width: 210mm; min-height: 270mm; padding: 0 16mm; break-after: page; page-break-after: always; font-size: 10pt; line-height: 1.25; }
+  .pqz-sheet { position: relative; box-sizing: border-box; width: 210mm; min-height: 270mm; padding: 0 16mm; break-after: page; page-break-after: always; font-size: var(--pqz-fs, 10pt); line-height: 1.25; }
   .pqz-sheet:last-child { break-after: auto; page-break-after: auto; }
   .pqz-head { display: flex; align-items: baseline; gap: 5mm; white-space: nowrap; overflow: hidden; border-bottom: .3mm solid #000; padding-bottom: 1.5mm; margin-bottom: 3mm; }
   .pqz-title { font-size: 10pt; color: #444; font-weight: 600; }
@@ -299,7 +299,7 @@ html.printing-questions .print-questions.ldn, .ldn.ldn-measure { font-size: 9pt;
 .ldn-legend { font-weight: 400 !important; font-size: 7.5pt; color: #555; }
 
 /* Predogled natisnjenega kviza na zaslonu: ista pravila kot pri tisku, omejena na .pqz-preview. */
-.pqz-preview .pqz-sheet { position: relative; box-sizing: border-box; width: 210mm; min-height: 270mm; padding: 0 16mm; break-after: page; page-break-after: always; font-size: 10pt; line-height: 1.25; }
+.pqz-preview .pqz-sheet { position: relative; box-sizing: border-box; width: 210mm; min-height: 270mm; padding: 0 16mm; break-after: page; page-break-after: always; font-size: var(--pqz-fs, 10pt); line-height: 1.25; }
 .pqz-preview .pqz-sheet:last-child { break-after: auto; page-break-after: auto; }
 .pqz-preview .pqz-head { display: flex; align-items: baseline; gap: 5mm; white-space: nowrap; overflow: hidden; border-bottom: .3mm solid #000; padding-bottom: 1.5mm; margin-bottom: 3mm; }
 .pqz-preview .pqz-title { font-size: 10pt; color: #444; font-weight: 600; }
@@ -334,11 +334,11 @@ html.printing-questions .print-questions.ldn, .ldn.ldn-measure { font-size: 9pt;
 .pqz-preview .pqz-sheet { margin: 0 auto; background: #fff; color: #000; box-shadow: 0 2px 14px rgba(0,0,0,.18); padding-top: 10mm; padding-bottom: 10mm; break-after: auto; page-break-after: auto; }
 
 /* Dva testa na en list A4 (zgoraj / spodaj, črtkana ločnica po sredini; hrbtna stran = nadaljevanje). Pravila veljajo za tisk in predogled. */
-.pqz-hbox { font-family: Inter, -apple-system, sans-serif; font-size: 10pt; line-height: 1.25; color: #000; box-sizing: border-box; }
+.pqz-hbox { font-family: Inter, -apple-system, sans-serif; font-size: var(--pqz-fs, 10pt); line-height: 1.25; color: #000; box-sizing: border-box; }
 .pqz-hmeasure { position: absolute; left: -10000px; top: 0; width: 178mm; visibility: hidden; pointer-events: none; }
 .pqz-page { position: relative; box-sizing: border-box; width: 210mm; height: 297mm; overflow: hidden; background: #fff; break-after: page; page-break-after: always; }
 .pqz-page:last-child { break-after: auto; page-break-after: auto; }
-.pqz-half { position: relative; box-sizing: border-box; width: 210mm; height: 148.5mm; padding: 8mm 16mm 7mm; overflow: hidden; font-family: Inter, -apple-system, sans-serif; font-size: 10pt; line-height: 1.25; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pqz-half { position: relative; box-sizing: border-box; width: 210mm; height: 148.5mm; padding: 8mm 16mm 7mm; overflow: hidden; font-family: Inter, -apple-system, sans-serif; font-size: var(--pqz-fs, 10pt); line-height: 1.25; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pqz-half:first-child { border-bottom: .3mm dashed #666; }
 .pqz-hcols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8mm; align-items: start; }
 .pqz-hcol { min-width: 0; }

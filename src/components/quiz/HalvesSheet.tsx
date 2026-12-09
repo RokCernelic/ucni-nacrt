@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { frameGeometry, qrOnly, layoutSheet, freeRows, type PrintItem, type SheetItem, type SheetLayout } from '@/lib/quiz/printSheet';
 import { SheetHead, FrameView, ItemBody, type Sheet } from './QuizSheetParts';
+import { fontVar } from '@/lib/quiz/printPrefs';
 
 /*
  * »Dva testa na en list A4«: list je po sredini razdeljen s črtkano črto. Zgoraj je test enega učenca, spodaj drugega;
@@ -198,7 +199,7 @@ export function planFor(items: PrintItem[], m: Measured, withQr: boolean): Halve
  * Izmeri višine glave in posameznih vprašanj (v skritem izrisu z enakimi slogi kot pri tisku) in iz njih izračuna izbor.
  * `node` je skriti merilni izris (prikaži ga nekje v komponenti); `plan` je null, dokler meritev ni pripravljena.
  */
-export function useHalvesPlan(items: PrintItem[], enabled: boolean, withQr: boolean, title: string) {
+export function useHalvesPlan(items: PrintItem[], enabled: boolean, withQr: boolean, title: string, fontSize?: number) {
   const base = useMemo(() => layoutSheet(items, null), [items]);
   const seq = useMemo(() => [...base.choice, ...base.free], [base]);
   const ref = useRef<HTMLDivElement>(null);
@@ -229,7 +230,7 @@ export function useHalvesPlan(items: PrintItem[], enabled: boolean, withQr: bool
   const plan = useMemo(() => (enabled && m ? planFor(items, m, withQr) : null), [enabled, m, items, withQr]);
   const sample: Sheet = { key: 'm', name: 'IME IN PRIIMEK', qr: null, layout: base };
   const node = enabled && typeof document !== 'undefined' ? createPortal(
-    <div ref={ref} className="pqz-preview pqz-hbox pqz-hmeasure" aria-hidden>
+    <div ref={ref} className="pqz-preview pqz-hbox pqz-hmeasure" style={fontVar(fontSize)} aria-hidden>
       <div data-h style={{ display: 'flow-root' }}><SheetHead sheet={sample} title={title} placeholder /></div>
       {seq.map(c => (
         <div data-i={c.item.id} key={c.item.id} style={{ display: 'flow-root', width: `${c.item.choice || c.item.half ? COL_W : FULL_W}mm` }}>

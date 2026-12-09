@@ -85,6 +85,8 @@ export interface QuizSheetLayout {
   colGap?: number;
   /** skrij okvirček za točke ob nalogah (besedilo naloge dobi več prostora) */
   hidePoints?: boolean;
+  /** velikost pisave nalog na listu (pt; privzeto 10) */
+  fontSize?: number;
 }
 
 export interface QuizFolder {

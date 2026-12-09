@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { setPrintTitle } from '@/lib/printTitle';
 import { PAGE_NUMBER_BOX } from '@/lib/printPage';
 import { sortByLastName } from '@/lib/names';
+import { usePrintPrefs, fontVar } from '@/lib/quiz/printPrefs';
 
 export type { Sheet };
 
@@ -31,14 +32,19 @@ async function imagesReady(timeoutMs = 5000) {
  * Možnosti in gumb za tisk kviza: enak list za vse (črta za ime) ali svoj test za vsakega učenca (ime, QR, skener);
  * premešanje vprašanj in/ali odgovorov. Uporabljata ga okno »Zaženi kviz« (način Natisnjeno) in samostojno okno za tisk.
  */
-export function PrintPanel({ items, title, quizId, cls, students, classPicker, onCancel, colGap }: {
+export function PrintPanel({ items, title, quizId, cls, students, classPicker, onCancel, colGap, fontSize, halvesFixed, compact }: {
   items: PrintItem[]; title: string; quizId: string | null; colGap?: number;
+  /** velikost pisave nalog (pt) */ fontSize?: number;
+  /** dva testa na list določa pogled (urejevalnik); izbira se ne pokaže */ halvesFixed?: boolean;
+  /** le gumbi (nastavitve so v orodni vrstici urejevalnika) */ compact?: boolean;
   cls?: { id: string; name: string }; students: { id: string; name: string; pin?: string }[];
   classPicker?: React.ReactNode; onCancel: () => void;
 }) {
-  const [perStudent, setPerStudent] = useState(true);
-  const [shuffleQ, setShuffleQ] = useState(true);
-  const [shuffleO, setShuffleO] = useState(true);
+  const [prefs, setPrefs] = usePrintPrefs();
+  const { perStudent, shuffleQ, shuffleO, ab, noHead, noFrame, withSolutions } = prefs;
+  const setPerStudent = (v: boolean) => setPrefs({ perStudent: v });
+  const setShuffleQ = (v: boolean) => setPrefs({ shuffleQ: v });
+  const setShuffleO = (v: boolean) => setPrefs({ shuffleO: v });
   const [sheets, setSheets] = useState<Sheet[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,18 +52,16 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
   const [printed, setPrinted] = useState<{ sessionId: string; scanQr: string } | null>(null);
   const [preview, setPreview] = useState<{ sheets: Sheet[]; idx: number; halves?: boolean } | null>(null);
   /** dva testa na en list A4 (zgoraj / spodaj) */
-  const [halves, setHalves] = useState(false);
-  /** brez glave lista (razred, naslov, datum, ime); zapomni se za naslednji tisk */
-  const [noHead, setNoHeadRaw] = useState(() => { try { return localStorage.getItem('kviz-tisk-brez-glave') === '1'; } catch { return false; } });
-  const setNoHead = (v: boolean) => { setNoHeadRaw(v); try { localStorage.setItem('kviz-tisk-brez-glave', v ? '1' : '0'); } catch { /* ignore */ } };
-  /** brez okvirja z odgovori (krogci, kvadratki, QR) — lista ni mogoče skenirati; zapomni se za naslednji tisk */
-  const [noFrame, setNoFrameRaw] = useState(() => { try { return localStorage.getItem('kviz-tisk-brez-okvirja') === '1'; } catch { return false; } });
-  const setNoFrame = (v: boolean) => { setNoFrameRaw(v); try { localStorage.setItem('kviz-tisk-brez-okvirja', v ? '1' : '0'); } catch { /* ignore */ } };
+  const [halvesRaw, setHalves] = useState(false);
+  const halves = halvesFixed ?? halvesRaw;
+  /** brez glave lista (razred, naslov, datum, ime) in brez okvirja z odgovori — zapomni se za naslednji tisk */
+  const setNoHead = (v: boolean) => setPrefs({ noHead: v });
+  const setNoFrame = (v: boolean) => setPrefs({ noFrame: v });
   /** razredi korena tiska / predogleda za skrito glavo in okvir */
   const hideCls = `${noHead ? ' pqz-nohead' : ''}${noFrame ? ' pqz-noframe' : ''}`;
   /** stran z rešitvami (za učitelja) kot zadnja stran natisa — če rešitve obstajajo */
   const hasSolutions = useMemo(() => items.some(hasSolutionText), [items]);
-  const [withSolutions, setWithSolutions] = useState(true);
+  const setWithSolutions = (v: boolean) => setPrefs({ withSolutions: v });
   const [solItems, setSolItems] = useState<PrintItem[] | null>(null);
   /** izbor vprašanj, s katerim se je natisnilo dva testa na list (za izris strani) */
   const [printPlan, setPrintPlan] = useState<HalvesPlan | null>(null);
@@ -65,7 +69,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
   const [solVariants, setSolVariants] = useState<{ v: string; layout: SheetLayout }[] | null>(null);
   const variantLayouts = (list: Sheet[]) => ['A', 'B'].flatMap(v => { const sh = list.find(x => x.variant === v); return sh ? [{ v, layout: sh.layout }] : []; });
   /** dve verziji testa (A in B): učenci izmenično po seznamu; vsi z isto verzijo imajo enak list */
-  const [ab, setAb] = useState(false);
+  const setAb = (v: boolean) => setPrefs({ ab: v });
   /** vprašanja se mešajo pri listih po učencih in pri verzijah A / B; pri enakem listu je vrstni red vprašanj izviren */
   const qShuffle = (perStudent || ab) && shuffleQ;
   /** verzija učenca (po vrsti v seznamu: A, B, A, B …) */
@@ -75,11 +79,11 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
   /** skupni listi (enak list za vse): en list ali verziji A in B */
   const sharedKeys = ab ? ['A', 'B'] : ['X'];
   /** skupni list s QR kodo seje: pri skeniranju izbereš učenca; zapomni se za naslednji tisk */
-  const [scanSharedRaw, setScanSharedRaw] = useState(() => { try { return localStorage.getItem('kviz-tisk-skupni-skener') === '1'; } catch { return false; } });
-  const setScanShared = (v: boolean) => { setScanSharedRaw(v); try { localStorage.setItem('kviz-tisk-skupni-skener', v ? '1' : '0'); } catch { /* ignore */ } };
+  const scanSharedRaw = prefs.scanShared;
+  const setScanShared = (v: boolean) => setPrefs({ scanShared: v });
   /** skeniranje skupnega lista (brez okvirja z odgovori ni mogoče) */
   const scanShared = !perStudent && scanSharedRaw && !noFrame;
-  const hp = useHalvesPlan(items, halves, perStudent, title);
+  const hp = useHalvesPlan(items, halves, perStudent || scanShared, title, fontSize);
   /** vprašanja, ki se prilegajo (pri dveh testih na list se preostala odrežejo za vse učence enako) */
   const effItems = useMemo(() => (halves && hp.plan ? items.filter(i => hp.plan!.keptIds.has(i.id)) : items), [halves, hp.plan, items]);
 
@@ -245,6 +249,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
 
   return (
     <>
+      {!compact && (<>
       <label style={labelStyle}>
             <input type="radio" checked={!perStudent} onChange={() => setPerStudent(false)} style={{ marginTop: '3px' }} />
             <span>Enak vrstni red za vse<span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>Na vrhu črta za ime in priimek; isti list za vse. Brez QR kode.</span></span>
@@ -309,6 +314,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
               <span>Premešaj vprašanja<span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>Verziji imata različen vrstni red vprašanj (odgovore premeša »Premešaj odgovore« zgoraj).</span></span>
             </label>
           )}
+      {halvesFixed == null && (
           <label style={{ ...labelStyle, margin: '14px 0 4px' }}>
         <input type="checkbox" checked={halves} onChange={e => setHalves(e.target.checked)} style={{ marginTop: '3px' }} />
         <span>Dva testa na en list A4 (privarčuj papir)
@@ -318,6 +324,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
           </span>
         </span>
       </label>
+      )}
       {halves && (
         <div style={{ margin: '0 0 8px 26px', fontSize: '12px', fontWeight: 600, color: !hp.plan ? 'var(--muted)' : hp.plan.droppedItems.length ? '#b7791f' : 'var(--green-ok)' }}>
           {!hp.plan ? 'Merim …'
@@ -325,7 +332,9 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
             : `⚠ Prilega se ${hp.plan.kept} od ${hp.plan.total} vprašanj. Odrezano za vse učence enako: ${hp.plan.droppedItems.map(d => `»${d.prompt.replace(/\s+/g, ' ').slice(0, 40)}${d.prompt.length > 40 ? '…' : ''}«`).join(', ')}. Zmanjšaj število nalog ali jih odstrani sam.`}
         </div>
       )}
+      </>)}
       {hp.node}
+      {!compact && (<>
       <label style={{ ...labelStyle, margin: '14px 0 4px' }}>
         <input type="checkbox" checked={noHead} onChange={e => setNoHead(e.target.checked)} style={{ marginTop: '3px' }} />
         <span>Brez glave
@@ -350,6 +359,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
           </span>
         </label>
       )}
+      </>)}
 
       {error && <p style={{ fontSize: '13px', color: '#c0392b', margin: '8px 0 0' }}>{error}</p>}
           {printed && (
@@ -363,17 +373,17 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
             </div>
           )}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' }}>
-        <button onClick={onCancel} style={{ fontSize: '13px', padding: '9px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--ink)', cursor: 'pointer' }}>Prekliči</button>
-        <button onClick={() => void openPreview()} disabled={!canPrint}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: compact ? 0 : '18px' }}>
+        {!compact && <button onClick={onCancel} style={{ fontSize: '13px', padding: '9px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--ink)', cursor: 'pointer' }}>Prekliči</button>}
+        {!compact && <button onClick={() => void openPreview()} disabled={!canPrint}
           title="Prikaže, kako bo list videti na papirju (brez tiskanja in brez ustvarjanja seje)"
           style={{ fontSize: '13px', padding: '9px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--forest)', cursor: canPrint ? 'pointer' : 'not-allowed', opacity: canPrint ? 1 : 0.5 }}>
           👁 Predogled
-        </button>
+        </button>}
         <button onClick={() => void exportWord()} disabled={!canPrint}
           title={`Prenese iste liste kot tisk kot Wordov dokument (.docx): glava, okvir s krogci in QR kodo, naloge${perStudent || scanShared ? ' — tako kot tisk ustvari sejo za skener' : ''}${halves ? '; vsak test na svoji strani (dva testa na list le pri tisku)' : ''}`}
           style={{ fontSize: '13px', padding: '9px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--forest)', cursor: canPrint ? 'pointer' : 'not-allowed', opacity: canPrint ? 1 : 0.5 }}>
-          ⬇ Izvozi v Word
+          {compact ? '⬇ Word (kot natis)' : '⬇ Izvozi v Word'}
         </button>
         <button onClick={() => void print()} disabled={!canPrint}
           style={{ fontSize: '13px', fontWeight: 600, padding: '9px 18px', borderRadius: 'var(--r-sm)', border: 'none', background: 'var(--forest)', color: '#fff', cursor: canPrint ? 'pointer' : 'not-allowed', opacity: canPrint ? 1 : 0.5 }}>
@@ -400,12 +410,12 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
           </div>
           <div onClick={e => e.stopPropagation()} style={{ flex: 1, overflow: 'auto', padding: '16px' }}>
             {preview.halves && hp.plan ? (
-              <div className={`pqz-preview${hideCls}`} style={{ display: 'flex', gap: '20px', justifyContent: 'center', flexWrap: 'wrap', zoom: 0.6 }}>
+              <div className={`pqz-preview${hideCls}`} style={{ display: 'flex', gap: '20px', justifyContent: 'center', flexWrap: 'wrap', zoom: 0.6, ...fontVar(fontSize) }}>
                 <HalvesPages sheets={preview.sheets} plan={hp.plan} title={title} placeholder duplicate={!perStudent && preview.sheets.length === 1} />
               </div>
             ) : (
               preview.sheets.map(sh => (
-                <div key={sh.key} className={`pqz-preview${hideCls}`} style={{ width: 'fit-content', margin: '0 auto' }}>
+                <div key={sh.key} className={`pqz-preview${hideCls}`} style={{ width: 'fit-content', margin: '0 auto', ...fontVar(fontSize) }}>
                   <QuizSheet sheet={sh} title={title} placeholder colGap={colGap} />
                 </div>
               ))
@@ -421,7 +431,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
       )}
 
       {sheets && createPortal(
-        <div className={`print-questions pqz${hideCls}`} aria-hidden>
+        <div className={`print-questions pqz${hideCls}`} style={fontVar(fontSize)} aria-hidden>
           {printPlan
             ? <HalvesPages sheets={sheets} plan={printPlan} title={title} className={cls?.name} duplicate={!perStudent && sheets.length === 1} />
             : sheets.map(sh => <QuizSheet key={sh.key} sheet={sh} title={title} className={cls?.name} colGap={colGap} />)}

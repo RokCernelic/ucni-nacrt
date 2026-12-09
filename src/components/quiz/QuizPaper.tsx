@@ -6,6 +6,7 @@ import { SheetHead, FrameView, ItemBody, type Sheet } from './QuizSheetParts';
 import { itemsFromQuiz, layoutSheet, sheetToken, clampSpace, freeRows, type PrintItem } from '@/lib/quiz/printSheet';
 import type { Quiz, ImgLayout } from '@/lib/quiz/types';
 import type { Task } from '@/lib/tasks/types';
+import { fontVar, type SheetPreview } from '@/lib/quiz/printPrefs';
 
 /** Mere strani (mm): list A4, odmik zgoraj in spodaj kot pri tisku po učencih. */
 const PAGE = 297, MARGIN = 10, CONTENT = PAGE - 2 * MARGIN;
@@ -18,7 +19,7 @@ const fmt = (mm: number) => `${String(Math.round(mm * 10) / 10).replace('.', ','
  * Urejevalnik kviza kot natisnjen list A4 (merilo 1:1): enak razpored kot pri tisku (izbirne naloge na vrhu v dveh stolpcih,
  * nato naloge za ročni pregled), meje strani, vlečenje razmikov med nalogami in med stolpcema. Klik na nalogo jo odpre za urejanje.
  */
-export default function QuizPaper({ quiz, tasksById, activeId, onOpen, onMove, onDuplicate, onDelete, onSpacing, onColGap, onImg, onHalf }: {
+export default function QuizPaper({ quiz, tasksById, activeId, onOpen, onMove, onDuplicate, onDelete, onSpacing, onColGap, onImg, onHalf, preview }: {
   quiz: Quiz;
   tasksById: Map<string, Task>;
   activeId: string | null;
@@ -33,9 +34,12 @@ export default function QuizPaper({ quiz, tasksById, activeId, onOpen, onMove, o
   onImg: (questionId: string, index: number, layout: ImgLayout | null) => void;
   /** dvostolpična naloga (pol širine; naslednja dvostolpična se postavi zraven) ali spet čez celo širino */
   onHalf: (questionId: string, half: boolean) => void;
+  /** nastavitve tiska v živo (ime / črta, QR, mešanje, verzija, skrita glava / okvir, pisava) */
+  preview?: SheetPreview;
 }) {
   const items = useMemo(() => itemsFromQuiz(quiz, tasksById), [quiz, tasksById]);
-  const layout = useMemo(() => layoutSheet(items, null, { questions: false, options: false }), [items]);
+  const pv = preview;
+  const layout = useMemo(() => layoutSheet(items, pv?.seed ?? null, { questions: !!pv?.questions, options: !!pv?.options }), [items, pv?.seed, pv?.questions, pv?.options]);
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -43,7 +47,7 @@ export default function QuizPaper({ quiz, tasksById, activeId, onOpen, onMove, o
       .then(u => { if (alive) setQr(u); });
     return () => { alive = false; };
   }, []);
-  const sheet: Sheet = { key: 'urejanje', name: 'IME IN PRIIMEK', qr, layout };
+  const sheet: Sheet = { key: 'urejanje', name: pv ? pv.name : 'IME IN PRIIMEK', qr: !pv || pv.withQr ? qr : null, layout, ...(pv?.variant ? { variant: pv.variant } : {}), ...(pv && !pv.name ? { shared: true } : {}) };
   const colGap = quiz.sheet?.colGap ?? DEFAULT_COL_GAP;
 
   // ── meje strani: naloga, ki bi segla čez rob strani, gre (kot pri tisku) na naslednjo stran ──
@@ -136,8 +140,10 @@ export default function QuizPaper({ quiz, tasksById, activeId, onOpen, onMove, o
         <ItemBody c={c} onImg={(i, L) => onImg(it.id, i, L)} />
         <span className="pqz-ed-tools" onClick={e => e.stopPropagation()}>
           <button title="Uredi nalogo" onClick={() => onOpen(it.id)}>✎</button>
-          <button title="Premakni naprej" disabled={i === 0} onClick={() => onMove(it.id, -1)}>↑</button>
-          <button title="Premakni nazaj" disabled={i === list.length - 1} onClick={() => onMove(it.id, 1)}>↓</button>
+          {!pv?.questions && <>
+            <button title="Premakni naprej" disabled={i === 0} onClick={() => onMove(it.id, -1)}>↑</button>
+            <button title="Premakni nazaj" disabled={i === list.length - 1} onClick={() => onMove(it.id, 1)}>↓</button>
+          </>}
           {free && (
             <button title={it.half ? 'Čez celo širino lista' : 'Dvostolpično: naloga v pol širine; naslednja dvostolpična naloga se postavi zraven'}
               onClick={() => onHalf(it.id, !it.half)} style={it.half ? { background: '#e9f1fb' } : undefined}>{it.half ? '▭' : '◫'}</button>
@@ -177,7 +183,7 @@ export default function QuizPaper({ quiz, tasksById, activeId, onOpen, onMove, o
   });
 
   return (
-    <div className="pqz-preview pqz-ed" style={{ width: 'fit-content', margin: '0 auto' }}>
+    <div className={`pqz-preview pqz-ed${pv?.hideCls ?? ''}`} style={{ width: 'fit-content', margin: '0 auto', ...fontVar(pv?.fontSize) }}>
       <section ref={sheetRef} className="pqz-sheet" style={{ minHeight: `${pages * PAGE}mm`, paddingBottom: 0 }}>
         {/* meje strani: siv pas = odmik spodaj in zgoraj, črtkano = rob lista */}
         {Array.from({ length: pages - 1 }, (_, k) => (
