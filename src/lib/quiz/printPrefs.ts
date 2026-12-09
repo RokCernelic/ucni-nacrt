@@ -16,13 +16,13 @@ export interface PrintPrefs {
   /** skupni list s QR kodo (učenca izbereš pri skeniranju) */
   scanShared: boolean;
   withSolutions: boolean;
-  /** ločilne črte med nalogami v predogledu (za vlečenje razmika) stalno vidne */
-  showGaps: boolean;
+  /** pikčasta ločilna črta na vrhu prostih nalog (predogled in tisk) */
+  seps: boolean;
 }
 
 const KEY = 'kviz-tisk-nastavitve';
 const EVT = 'kviz-tisk-nastavitve';
-const DEFAULTS: PrintPrefs = { perStudent: true, shuffleQ: true, shuffleO: true, ab: false, noHead: false, noFrame: false, scanShared: false, withSolutions: true, showGaps: false };
+const DEFAULTS: PrintPrefs = { perStudent: true, shuffleQ: true, shuffleO: true, ab: false, noHead: false, noFrame: false, scanShared: false, withSolutions: true, seps: true };
 
 function read(): PrintPrefs {
   try {
@@ -85,7 +85,7 @@ export function sheetPreview(p: PrintPrefs, fontSize: number | undefined, varian
     seed: questions || options ? (p.ab ? `${base}~verzija~${variant}` : base) : null,
     questions, options,
     ...(p.ab ? { variant } : {}),
-    hideCls: `${p.noHead ? ' pqz-nohead' : ''}${p.noFrame ? ' pqz-noframe' : ''}${p.showGaps ? ' pqz-showgaps' : ''}`,
+    hideCls: `${p.noHead ? ' pqz-nohead' : ''}${p.noFrame ? ' pqz-noframe' : ''}${p.seps ? '' : ' pqz-nosep'}`,
     fontSize,
   };
 }

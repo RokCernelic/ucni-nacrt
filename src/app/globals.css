@@ -254,7 +254,9 @@ body {
   .pqz-q img { max-width: 100%; max-height: 45mm; }
   .pqz-opts { margin: .3mm 0 0 5mm; }
   .pqz-inline { display: flex; flex-wrap: wrap; gap: 0 4mm; }
-  .pqz-free { border-bottom: .2mm dotted #999; margin: 1mm 0 0 5mm; }
+  .pqz-free { margin: 1mm 0 0 5mm; }
+  .pqz-sep { border-top: .2mm dotted #999; margin: 0 0 1.5mm 5mm; }
+  .pqz-nosep .pqz-sep { display: none; }
 }
 
 /* skener natisnjenih kvizov: med delovanjem kamere brez glave aplikacije */
@@ -330,7 +332,10 @@ html.printing-questions .print-questions.ldn, .ldn.ldn-measure { font-size: 9pt;
 .pqz-preview .pqz-q img { max-width: 100%; max-height: 45mm; }
 .pqz-preview .pqz-opts { margin: .3mm 0 0 5mm; }
 .pqz-preview .pqz-inline { display: flex; flex-wrap: wrap; gap: 0 4mm; }
-.pqz-preview .pqz-free { border-bottom: .2mm dotted #999; margin: 1mm 0 0 5mm; }
+.pqz-preview .pqz-free { margin: 1mm 0 0 5mm; }
+/* ločilna črta na vrhu proste naloge (kljukica »Ločilne črte«) */
+.pqz-preview .pqz-sep { border-top: .2mm dotted #999; margin: 0 0 1.5mm 5mm; }
+.pqz-nosep .pqz-sep { display: none; }
 .pqz-preview .pqz-sheet { margin: 0 auto; background: #fff; color: #000; box-shadow: 0 2px 14px rgba(0,0,0,.18); padding-top: 10mm; padding-bottom: 10mm; break-after: auto; page-break-after: auto; }
 
 /* Dva testa na en list A4 (zgoraj / spodaj, črtkana ločnica po sredini; hrbtna stran = nadaljevanje). Pravila veljajo za tisk in predogled. */
@@ -372,7 +377,6 @@ html.printing-questions .print-questions.ldn, .ldn.ldn-measure { font-size: 9pt;
 .pqz-ed-tools button.del { color: #c0392b; }
 .pqz-ed-hgap { position: absolute; left: -2mm; right: -2mm; height: 10px; transform: translateY(50%); cursor: row-resize; z-index: 2; }
 .pqz-ed-hgap::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px dashed transparent; }
-.pqz-showgaps .pqz-ed-hgap::after { border-top-color: #b4c3d6; }
 .pqz-ed-hgap:hover::after, .pqz-ed-hgap.is-drag::after { border-top-color: #6f9bd1; }
 .pqz-ed-vgap { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); min-width: 8px; cursor: col-resize; z-index: 2; }
 .pqz-ed-vgap::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1.5px dashed transparent; }

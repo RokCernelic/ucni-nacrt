@@ -139,6 +139,7 @@ export function ItemBody({ c, onImg }: { c: SheetItem; onImg?: (index: number, l
   useImgEditing(box, c.item.imgs, onImg);
   return (
     <>
+      {!c.item.choice && <div className="pqz-sep" />}
       <div className={`pqz-q${onImg ? ' pqz-img-ed' : ''}`} ref={box}>
         {/* pri nalogah, ki jih učitelj popravi ročno: levo prazno polje za dosežene točke, desno vse točke naloge */}
         {!c.item.choice && !c.item.hidePoints && <span className="pqz-pts" title="Dosežene / vse točke"><i /><i>{String(c.item.points).replace('.', ',')}</i></span>}

@@ -59,7 +59,7 @@ export function PrintPanel({ items, itemsB, title, quizId, cls, students, classP
   const setNoHead = (v: boolean) => setPrefs({ noHead: v });
   const setNoFrame = (v: boolean) => setPrefs({ noFrame: v });
   /** razredi korena tiska / predogleda za skrito glavo in okvir */
-  const hideCls = `${noHead ? ' pqz-nohead' : ''}${noFrame ? ' pqz-noframe' : ''}`;
+  const hideCls = `${noHead ? ' pqz-nohead' : ''}${noFrame ? ' pqz-noframe' : ''}${prefs.seps ? '' : ' pqz-nosep'}`;
   /** stran z rešitvami (za učitelja) kot zadnja stran natisa — če rešitve obstajajo */
   const hasSolutions = useMemo(() => items.some(hasSolutionText), [items]);
   const setWithSolutions = (v: boolean) => setPrefs({ withSolutions: v });
