@@ -32,10 +32,10 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
   }, [sessionId, studentId]);
 
   // starejše seje brez shranjenih rešitev: učitelj (prijavljen) jih ob ogledu doda iz baze nalog — nato jih vidijo vsi učenci
-  const needSols = res?.status === 'ended' && !res.paper.sols;
+  const needSols = res?.status === 'ended' && !res.paper.solsFilled;
   useEffect(() => {
     if (!needSols) return;
-    void backfillPaperSols(sessionId).then(sols => { if (sols) setRes(r => (r && r.status === 'ended' ? { ...r, paper: { ...r.paper, sols } } : r)); });
+    void backfillPaperSols(sessionId).then(f => { if (f) setRes(r => (r && r.status === 'ended' ? { ...r, paper: { ...r.paper, ...f, solsFilled: true } } : r)); });
   }, [needSols, sessionId]);
 
   const page: React.CSSProperties = { minHeight: '100vh', background: 'var(--surface, #f4f2ee)', fontFamily: 'var(--font-sans)', padding: '20px 14px 40px' };
@@ -82,7 +82,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
     const tb = textOf(c.item.id);
     const alt = tb ? tb.answer ?? '' : isB ? paper.altB?.[c.item.id] : undefined;
     const sol = alt != null ? alt : q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
-      : q.kind === 'open' ? (q.answer ?? '').trim() : '';
+      : q.kind === 'open' ? (q.answer ?? '').trim() || paper.ans?.[c.item.id] || '' : '';
     const how = solOf(c.item.id);
     return sol || how ? [{ n: c.n, q, sol, how, prompt: tb?.prompt }] : [];
   });
@@ -212,7 +212,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
                 {q.image && !prompt && (/* eslint-disable-next-line @next/next/no-img-element */
                   <img src={q.image} alt="" style={{ maxWidth: '100%', maxHeight: '220px', marginTop: '6px', borderRadius: 'var(--r-sm)' }} />)}
                 {sol && <div style={{ marginTop: '6px', padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--green-ok)', fontSize: '14px', whiteSpace: 'pre-wrap' }}>
-                  <b style={{ color: 'var(--green-ok)' }}>Odgovor:</b> {sol}
+                  <b style={{ color: 'var(--green-ok)' }}>Odgovor:</b> {/<[a-z][\s\S]*>/i.test(sol) ? <Rich html={sol} /> : sol}
                 </div>}
                 {how && solBox(how)}
               </li>

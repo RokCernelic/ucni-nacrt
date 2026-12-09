@@ -21,6 +21,10 @@ export interface PaperInfo {
   altB?: Record<string, string>;
   /** rešitve nalog (postopek, HTML) za stran z rezultatom učenca: id vprašanja → rešitev */
   sols?: Record<string, string>;
+  /** odgovori prostih nalog (»Odgovor / rešitev« naloge v bazi) za stran z rezultatom: id vprašanja → odgovor (HTML ali besedilo) */
+  ans?: Record<string, string>;
+  /** rešitve in odgovori so bili (naknadno) dodani iz baze nalog */
+  solsFilled?: boolean;
   /** verzija B z drugimi nalogami: besedilo, možnosti, odgovor in rešitev naloge B (za stran z rezultatom) */
   textB?: Record<string, PaperText>;
   /** vse postavke v izvirnem vrstnem redu (brez besedila) */
@@ -32,6 +36,10 @@ export type PaperSession = QuizSession & { paper: PaperInfo | null };
 
 const sols = (items: PrintItem[]) => {
   const o = Object.fromEntries(items.flatMap(i => (i.solution ? [[i.id, i.solution]] : [])));
+  return Object.keys(o).length ? o : undefined;
+};
+const ansOf = (items: PrintItem[]) => {
+  const o = Object.fromEntries(items.flatMap(i => (!i.choice && i.answerText?.trim() ? [[i.id, i.answerText.trim()]] : [])));
   return Object.keys(o).length ? o : undefined;
 };
 const textB = (items: PrintItem[], itemsB?: PrintItem[]) => {
@@ -73,7 +81,7 @@ export async function createPaperSession(opts: {
   const scanned = new Set(questions.map(q => q.id));
   for (const i of opts.items) if (!scanned.has(i.id) && i.points > 0) questions.push({ id: i.id, kind: 'open', manual: true, prompt: i.prompt, points: i.points });
   const paper: PaperInfo = {
-    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}), ...(sols(opts.items) ? { sols: sols(opts.items) } : {}), ...(textB(opts.items, opts.itemsB) ? { textB: textB(opts.items, opts.itemsB) } : {}),
+    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}), ...(sols(opts.items) ? { sols: sols(opts.items) } : {}), ...(ansOf(opts.items) ? { ans: ansOf(opts.items) } : {}), solsFilled: true, ...(textB(opts.items, opts.itemsB) ? { textB: textB(opts.items, opts.itemsB) } : {}),
     items: opts.items.map(i => ({ id: i.id, choice: i.choice, multi: i.multi, options: i.options.map(o => ({ id: o.id, text: '', ...(o.keepPlace ? { keepPlace: true } : {}) })), noShuffle: i.noShuffle, correct: i.correct, points: i.points })),
   };
   const { data, error } = await sb.from('quiz_sessions').insert({
@@ -165,12 +173,12 @@ export async function isPaperOpen(sessionId: string): Promise<boolean> {
  * Rešitve za seje, natisnjene pred shranjevanjem rešitev v sejo: učitelj (prijavljen, v svojem brskalniku s kvizi)
  * jih ob odprtju strani z rezultatom doda iz baze nalog — nato jih vidijo vsi učenci. Vrne rešitve ali null.
  */
-export async function backfillPaperSols(sessionId: string): Promise<Record<string, string> | null> {
+export async function backfillPaperSols(sessionId: string): Promise<{ sols: Record<string, string>; ans: Record<string, string> } | null> {
   try {
     const sb = getSupabaseBrowserClient();
     const { data } = await sb.from('quiz_sessions').select('quiz_id, paper').eq('id', sessionId).maybeSingle();
     const row = data as { quiz_id: string | null; paper: PaperInfo | null } | null;
-    if (!row?.paper || row.paper.sols || !row.quiz_id) return null;
+    if (!row?.paper || row.paper.solsFilled || !row.quiz_id) return null;
     type Q = { id: string; questions: Question[] };
     const parse = (v: unknown): Q[] => { try { const x = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(x) ? x as Q[] : []; } catch { return []; } };
     let quiz = parse(localStorage.getItem('ucni-nacrt-quizzes')).find(q => q.id === row.quiz_id);
@@ -184,12 +192,15 @@ export async function backfillPaperSols(sessionId: string): Promise<Record<strin
     const taskOf = new Map(quiz.questions.flatMap(q => (q.taskId ? [[q.id, q.taskId] as const] : [])));
     const ids = [...new Set(row.paper.items.flatMap(i => (taskOf.has(i.id) ? [taskOf.get(i.id)!] : [])))];
     if (!ids.length) return null;
-    const { data: tasks } = await sb.from('tasks').select('id, solution').in('id', ids);
-    const solBy = new Map(((tasks ?? []) as { id: string; solution: string | null }[]).map(t => [t.id, t.solution]));
+    const { data: tasks } = await sb.from('tasks').select('id, answer, solution').in('id', ids);
+    const rows = (tasks ?? []) as { id: string; answer: string | null; solution: string | null }[];
+    const solBy = new Map(rows.map(t => [t.id, t.solution]));
+    const ansBy = new Map(rows.map(t => [t.id, t.answer]));
     const filled = (h?: string | null) => !!h && (h.includes('<img') || h.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() !== '');
     const sols = Object.fromEntries(row.paper.items.flatMap(i => { const s = solBy.get(taskOf.get(i.id) ?? ''); return filled(s) ? [[i.id, s!]] : []; }));
-    if (!Object.keys(sols).length) return null;
-    const { error } = await sb.from('quiz_sessions').update({ paper: { ...row.paper, sols } }).eq('id', sessionId);
-    return error ? null : sols;
+    const ans = { ...(row.paper.ans ?? {}), ...Object.fromEntries(row.paper.items.flatMap(i => { const a = ansBy.get(taskOf.get(i.id) ?? ''); return !i.choice && filled(a) ? [[i.id, a!]] : []; })) };
+    const all = { ...(row.paper.sols ?? {}), ...sols };
+    const { error } = await sb.from('quiz_sessions').update({ paper: { ...row.paper, sols: all, ans, solsFilled: true } }).eq('id', sessionId);
+    return error ? null : { sols: all, ans };
   } catch { return null; }
 }
