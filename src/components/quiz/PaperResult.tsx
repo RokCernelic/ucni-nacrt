@@ -158,7 +158,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
         </p>}
       </div>
 
-      <div style={{ ...box, marginTop: '14px' }}>
+      {(rows.length > 0 || freeCount > 0) && <div style={{ ...box, marginTop: '14px' }}>
         <h2 style={label}>Naloge in odgovori razreda</h2>
         <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '18px' }}>
           {rows.map(({ c, q }) => {
@@ -200,7 +200,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
           })}
         </ol>
         {freeCount > 0 && <p style={{ fontSize: '13px', color: 'var(--muted)', margin: '16px 0 0' }}>Odprta vprašanja ({freeCount}) pregleda učitelj ročno; v točkah zgoraj niso všteta.</p>}
-      </div>
+      </div>}
 
       {freeSols.length > 0 && (
         <div style={{ ...box, marginTop: '14px' }}>

@@ -171,8 +171,15 @@ export async function backfillPaperSols(sessionId: string): Promise<Record<strin
     const { data } = await sb.from('quiz_sessions').select('quiz_id, paper').eq('id', sessionId).maybeSingle();
     const row = data as { quiz_id: string | null; paper: PaperInfo | null } | null;
     if (!row?.paper || row.paper.sols || !row.quiz_id) return null;
-    const quizzes = JSON.parse(localStorage.getItem('ucni-nacrt-quizzes') ?? '[]') as { id: string; questions: Question[] }[];
-    const quiz = quizzes.find(q => q.id === row.quiz_id);
+    type Q = { id: string; questions: Question[] };
+    const parse = (v: unknown): Q[] => { try { const x = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(x) ? x as Q[] : []; } catch { return []; } };
+    let quiz = parse(localStorage.getItem('ucni-nacrt-quizzes')).find(q => q.id === row.quiz_id);
+    if (!quiz) {
+      // kvizi iz oblaka (učitelj na drugi napravi)
+      const uid = (await sb.auth.getUser()).data.user?.id;
+      const { data: ud } = uid ? await sb.from('user_data').select('data').eq('user_id', uid).maybeSingle() : { data: null };
+      quiz = parse((ud as { data?: Record<string, unknown> } | null)?.data?.['ucni-nacrt-quizzes']).find(q => q.id === row.quiz_id);
+    }
     if (!quiz) return null;
     const taskOf = new Map(quiz.questions.flatMap(q => (q.taskId ? [[q.id, q.taskId] as const] : [])));
     const ids = [...new Set(row.paper.items.flatMap(i => (taskOf.has(i.id) ? [taskOf.get(i.id)!] : [])))];

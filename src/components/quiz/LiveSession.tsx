@@ -1,4 +1,5 @@
 'use client';
+import { backfillPaperSols } from '@/lib/quiz/paperSession';
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
@@ -708,6 +709,9 @@ export default function LiveSession({ sessionId }: { sessionId: string }) {
   }, [refetch]);
 
   useEffect(() => { if (user) void refetch(); }, [user, refetch]);
+  // natisnjen kviz brez shranjenih rešitev (starejši): dodaj jih iz baze nalog, da jih učenci vidijo na strani z rezultatom
+  const needSols = !!session?.paper && !(session.paper as { sols?: unknown }).sols;
+  useEffect(() => { if (user && needSols) void backfillPaperSols(sessionId); }, [user, needSols, sessionId]);
 
   // obvestila v živo + rezervno osveževanje
   const code = session?.code;
