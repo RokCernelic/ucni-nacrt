@@ -203,16 +203,16 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
 
       {freeSols.length > 0 && (
         <div style={{ ...box, marginTop: '14px' }}>
-          <h2 style={label}>Rešitve ostalih nalog (vrstni red tvojega lista)</h2>
+          <h2 style={label}>Rešitve (številke nalog kot na tvojem listu)</h2>
           <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {freeSols.map(({ n, q, sol, prompt }) => (
+            {freeSols.map(({ n, sol }) => (
               <li key={n}>
-                {promptView(n, q.id, prompt ?? promptText(q))}
-                {q.image && !prompt && !bodyOf(q.id) && (/* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={q.image} alt="" style={{ maxWidth: '100%', maxHeight: '220px', marginTop: '6px', borderRadius: 'var(--r-sm)' }} />)}
-                {sol && <div style={{ marginTop: '6px', padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--green-ok)', fontSize: '14px', whiteSpace: 'pre-wrap' }}>
-                  <b style={{ color: 'var(--green-ok)' }}>Odgovor:</b> {/<[a-z][\s\S]*>/i.test(sol) ? <Rich html={sol} /> : sol}
-                </div>}
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '15px', color: 'var(--ink)' }}>
+                  <b style={{ minWidth: '22px' }}>{n}.</b>
+                  <div style={{ flex: 1, padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--green-ok)', fontSize: '14px', whiteSpace: 'pre-wrap' }}>
+                    {/<[a-z][\s\S]*>/i.test(sol) ? <Rich html={sol} /> : sol}
+                  </div>
+                </div>
               </li>
             ))}
           </ol>
