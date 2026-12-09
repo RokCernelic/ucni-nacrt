@@ -507,6 +507,15 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
     const d = draftRef.current;
     if (d) update({ ...d, sheet: { ...d.sheet, hidePoints: hide || undefined } });
   };
+  /** razmik med vsemi nalogami: vse dobijo enak razmik (prejšnji enotni ± 1 mm); posamezen razmik se potem lahko spet vleče */
+  const stepGap = (halves: boolean, delta: number) => {
+    const d = draftRef.current;
+    if (!d) return;
+    const cur = halves ? d.sheet?.gapHalfAll ?? 3.5 : d.sheet?.gapAll ?? 6;
+    const mm = Math.max(0, Math.min(30, Math.round((cur + delta) * 2) / 2));
+    const field = halves ? 'gapHalf' : 'gapAfter';
+    update({ ...d, sheet: { ...d.sheet, ...(halves ? { gapHalfAll: mm } : { gapAll: mm }) }, questions: d.questions.map(x => ({ ...x, [field]: mm } as Question)) });
+  };
   const openNewTask = () => { flush(); setActive('__new'); };
   const openBank = () => { flush(); setPicking(true); };
   const setColGap = (mm: number | null) => {
@@ -670,6 +679,18 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
                   <span style={{ fontSize: '12px', minWidth: '38px', textAlign: 'center', color: 'var(--ink)' }}>{String(fs).replace('.', ',')} pt</span>
                   <button onClick={() => setFont(fs + 0.5)} disabled={fs >= 16} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px', fontSize: '14px' }}>A+</button>
                 </span>
+                {(() => {
+                  const hv = view === 'halves';
+                  const g = hv ? draft.sheet?.gapHalfAll : draft.sheet?.gapAll;
+                  return (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }} title="Razmik med nalogami: vse naloge dobijo enak razmik (posamezen razmik lahko nato povlečeš s črtkano črto)">
+                      <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Razmik</span>
+                      <button onClick={() => stepGap(hv, -1)} disabled={g === 0} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px' }}>−</button>
+                      <span style={{ fontSize: '12px', minWidth: '52px', textAlign: 'center', color: 'var(--ink)' }}>{g == null ? 'privzeto' : `${String(g).replace('.', ',')} mm`}</span>
+                      <button onClick={() => stepGap(hv, 1)} disabled={g === 30} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px' }}>+</button>
+                    </span>
+                  );
+                })()}
                 <span style={{ flex: 1 }} />
                 <button style={btn(true)} onClick={openNewTask} title="Odpre urejevalnik naloge (kot v bazi nalog); naloga se shrani v bazo in doda v kviz">+ Nova naloga</button>
                 <button style={{ ...btn(), borderColor: 'var(--forest)', fontWeight: 600 }} onClick={openBank}

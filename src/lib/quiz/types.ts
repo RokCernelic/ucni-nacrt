@@ -87,6 +87,9 @@ export interface QuizSheetLayout {
   hidePoints?: boolean;
   /** velikost pisave nalog na listu (pt; privzeto 10) */
   fontSize?: number;
+  /** enoten razmik med nalogami (mm), nazadnje nastavljen z gumboma za razmik — list A4 / dva testa na list */
+  gapAll?: number;
+  gapHalfAll?: number;
 }
 
 export interface QuizFolder {
