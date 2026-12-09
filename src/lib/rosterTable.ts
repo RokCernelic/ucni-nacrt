@@ -64,13 +64,14 @@ export function sortStudents<T extends Student>(students: T[], sort: RosterSort,
   if (sort.key === 'name') return sort.dir === 1 ? base : [...base].reverse();
   if (!colKeys.includes(sort.key) && sort.key !== 'avg') return base;
   const pctCols = pctColsOf(cfg);
-  const value = (st: T): string | number => {
+  /** null = ni podatka (ni sodeloval, ni povprečja): vedno na koncu, ne glede na smer */
+  const value = (st: T): string | number | null => {
     const key = sort.key;
     if (key === 'gender') return st.gender || '~';
     if (key === 'pin') return st.pin ?? '~';
-    if (key === 'avg') { const g = avgPctOf(st, quizCols, pctCols); return g == null ? 1e9 : -g; } // najboljši najprej
+    if (key === 'avg') { const g = avgPctOf(st, quizCols, pctCols); return g == null ? null : -g; } // najboljši najprej
     if (key === 'seat') return -((st.frontRow ? 4 : 0) + (st.nextToBoy ? 2 : 0) + (st.apartFrom?.length ? 1 : 0));
-    if (key.startsWith('q:')) { const c = quizCols.find(c => `q:${c.s.id}` === key); const r = c ? resOf(c, st) : undefined; return r ? -r.pct : 1; }
+    if (key.startsWith('q:')) { const c = quizCols.find(c => `q:${c.s.id}` === key); const r = c ? resOf(c, st) : undefined; return r ? -r.pct : null; }
     if (key.startsWith('m:')) {
       const v = cfg.manual.find(m => `m:${m.id}` === key)?.values[st.id] ?? '';
       const n = numVal(v);
@@ -79,6 +80,7 @@ export function sortStudents<T extends Student>(students: T[], sort: RosterSort,
     return 0;
   };
   return base.map((st, i) => ({ st, i, v: value(st) })).sort((a, b) => {
+    if (a.v === null || b.v === null) return (a.v === null ? 1 : 0) - (b.v === null ? 1 : 0) || a.i - b.i;
     const c = typeof a.v === 'number' && typeof b.v === 'number' ? a.v - b.v : String(a.v).localeCompare(String(b.v), 'sl');
     return c * sort.dir || a.i - b.i;
   }).map(x => x.st);

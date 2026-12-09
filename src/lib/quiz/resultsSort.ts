@@ -23,8 +23,9 @@ export function saveResultsSort(s: ResultsSort) {
 export const nextResultsSort = (cur: ResultsSort, by: ResultsSort['by']): ResultsSort =>
   cur.by === by ? { by, desc: !cur.desc } : { by, desc: by === 'points' };
 
-export function compareResults(sort: ResultsSort, a: { name: string; points: number }, b: { name: string; points: number }): number {
+/** `absent`: učenec ni sodeloval — pri razvrščanju po točkah je vedno na koncu (za tistimi z 0 točkami). */
+export function compareResults(sort: ResultsSort, a: { name: string; points: number; absent?: boolean }, b: { name: string; points: number; absent?: boolean }): number {
   const sign = sort.desc ? -1 : 1;
-  if (sort.by === 'points') return sign * (a.points - b.points) || compareByLastName(a.name, b.name);
+  if (sort.by === 'points') return (Number(!!a.absent) - Number(!!b.absent)) || sign * (a.points - b.points) || compareByLastName(a.name, b.name);
   return sign * compareByLastName(a.name, b.name);
 }

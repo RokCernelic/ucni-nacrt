@@ -461,8 +461,8 @@ export function SessionResults({ session, students, answers, teacher, teacherAns
 
   const rows = useMemo(() => {
     const withScore = students.map(s => ({ s, ans: answersByStudent.get(s.student_id) ?? {}, sc: scoreAnswers(scoredQuiz, answersByStudent.get(s.student_id) ?? {}) }));
-    return withScore.sort((a, b) => compareResults(sortBy, { name: a.s.name, points: a.sc.points }, { name: b.s.name, points: b.sc.points }));
-  }, [students, answersByStudent, scoredQuiz, sortBy]);
+    return withScore.sort((a, b) => compareResults(sortBy, { name: a.s.name, points: a.sc.points, absent: !isOn(a.s) }, { name: b.s.name, points: b.sc.points, absent: !isOn(b.s) }));
+  }, [students, answersByStudent, scoredQuiz, sortBy, editedIds]);
 
   // povprečje razreda po nalogah: delež pravilnih med učenci, ki so sodelovali (odprta vprašanja niso točkovana)
   const perQuestion = useMemo(() => {

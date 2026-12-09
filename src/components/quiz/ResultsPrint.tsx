@@ -70,7 +70,7 @@ export default function ResultsPrintSheet({ session, students, answersByStudent,
   const scoredQuiz = { questions, excluded };
   const rows = [...students]
     .map(s => ({ s, ans: answersByStudent.get(s.student_id) ?? {}, sc: scoreAnswers(scoredQuiz, answersByStudent.get(s.student_id) ?? {}) }))
-    .sort((a, b) => compareResults(sort, { name: a.s.name, points: a.sc.points }, { name: b.s.name, points: b.sc.points }));
+    .sort((a, b) => compareResults(sort, { name: a.s.name, points: a.sc.points, absent: !isOn(a.s) }, { name: b.s.name, points: b.sc.points, absent: !isOn(b.s) }));
   const part = rows.filter(r => isOn(r.s));
   const avgPct = part.length ? ceilPct(part.reduce((t, r) => t + r.sc.percent, 0) / part.length) : 0;
   const perQuestion = new Map(questions.map(q => {
