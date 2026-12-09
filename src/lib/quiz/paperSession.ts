@@ -191,7 +191,7 @@ export async function backfillPaperSols(sessionId: string): Promise<{ sols: Reco
     if (!quiz) return null;
     const taskOf = new Map(quiz.questions.flatMap(q => (q.taskId ? [[q.id, q.taskId] as const] : [])));
     const ids = [...new Set(row.paper.items.flatMap(i => (taskOf.has(i.id) ? [taskOf.get(i.id)!] : [])))];
-    if (!ids.length) return null;
+    if (!ids.length) { await sb.from('quiz_sessions').update({ paper: { ...row.paper, solsFilled: true } }).eq('id', sessionId); return null; }
     const { data: tasks } = await sb.from('tasks').select('id, answer, solution').in('id', ids);
     const rows = (tasks ?? []) as { id: string; answer: string | null; solution: string | null }[];
     const solBy = new Map(rows.map(t => [t.id, t.solution]));

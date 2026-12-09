@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { backfillPaperSols } from '@/lib/quiz/paperSession';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
@@ -106,6 +107,14 @@ export default function QuizStats() {
       };
     });
   }, [data, lib.loaded, lib.quizzes]);
+  // natisnjeni kvizi brez shranjenih rešitev (starejši): dodaj jih iz baze nalog, da jih učenci vidijo na strani z rezultatom
+  const filledRef = useRef(new Set<string>());
+  useEffect(() => {
+    const todo = rows.map(r => r.s).filter(x => x.paper && !(x.paper as { solsFilled?: boolean }).solsFilled && !filledRef.current.has(x.id));
+    if (!todo.length) return;
+    todo.forEach(x => filledRef.current.add(x.id));
+    void (async () => { for (const x of todo) await backfillPaperSols(x.id); })();
+  }, [rows]);
 
   // izvedbe istega kviza so ugnezdene pod kviz (razpri / skrij); kviz z najnovejšo izvedbo na vrhu
   const groups = useMemo(() => {
