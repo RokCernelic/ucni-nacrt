@@ -28,6 +28,8 @@ export interface PrintItem {
   solution?: string;
   /** pravilni odgovor kot besedilo (številska in odprta vprašanja) */
   answerText?: string;
+  /** »Odgovor / rešitev« naloge iz baze (HTML, tudi s slikami) — za stran z rezultatom učenca */
+  answerHtml?: string;
   /** razmik pod nalogo (mm), če ga je učitelj nastavil v urejevalniku A4 */
   gapAfter?: number;
   /** razmik pod nalogo pri dveh testih na en list (mm) */
@@ -81,13 +83,14 @@ export function itemsFromQuiz(quiz: Quiz, tasksById?: Map<string, Task>): PrintI
   return quiz.questions.map((q): PrintItem => {
     const t = q.taskId ? tasksById?.get(q.taskId) : undefined;
     const sol = t?.solution ?? undefined;
-    const solution = hasText(sol) ? sol : undefined;
+    const solution = hasText(sol) || !!sol?.includes('<img') ? sol! : undefined;
+    const answerHtml = t?.answer && (hasText(t.answer) || t.answer.includes('<img')) ? t.answer : undefined;
     const img = q.image ? `<p><img src="${q.image}" alt=""></p>` : '';
     // vprašanje je enako nalogi v bazi → natisne se obogateno besedilo naloge (formule, oblikovanje), sicer navadno besedilo
     const fromBank = !!t && q.kind !== 'open' && questionMatchesTask(q, t);
     const bankHtml = fromBank ? (stripDuplicateChoices(t!)?.body ?? t!.body) : null;
     const html = bankHtml != null && hasText(bankHtml) ? bankHtml : `<p>${plainHtml(promptText(q))}</p>${img}`;
-    const gap = { ...(q.gapAfter != null ? { gapAfter: q.gapAfter } : {}), ...(q.gapHalf != null ? { gapHalf: q.gapHalf } : {}), ...(quiz.sheet?.hidePoints ? { hidePoints: true } : {}), ...(q.imgs?.some(Boolean) ? { imgs: q.imgs } : {}), ...(q.half ? { half: true } : {}) };
+    const gap = { ...(q.gapAfter != null ? { gapAfter: q.gapAfter } : {}), ...(q.gapHalf != null ? { gapHalf: q.gapHalf } : {}), ...(quiz.sheet?.hidePoints ? { hidePoints: true } : {}), ...(q.imgs?.some(Boolean) ? { imgs: q.imgs } : {}), ...(q.half ? { half: true } : {}), ...(answerHtml ? { answerHtml } : {}) };
     // naloga »več možnosti« iz banke (v kvizu odprto vprašanje): na listu dobi krogce, skener jo točkuje
     if (q.kind === 'open' && t) {
       const ids = t.answer_kind === 'multi' ? (t.correct ?? '').split(',').filter(Boolean) : [];

@@ -39,7 +39,7 @@ const sols = (items: PrintItem[]) => {
   return Object.keys(o).length ? o : undefined;
 };
 const ansOf = (items: PrintItem[]) => {
-  const o = Object.fromEntries(items.flatMap(i => (!i.choice && i.answerText?.trim() ? [[i.id, i.answerText.trim()]] : [])));
+  const o = Object.fromEntries(items.flatMap(i => (!i.choice && (i.answerHtml || i.answerText?.trim()) ? [[i.id, i.answerHtml || i.answerText!.trim()]] : [])));
   return Object.keys(o).length ? o : undefined;
 };
 const textB = (items: PrintItem[], itemsB?: PrintItem[]) => {

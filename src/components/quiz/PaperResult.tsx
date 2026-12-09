@@ -82,7 +82,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
     const tb = textOf(c.item.id);
     const alt = tb ? tb.answer ?? '' : isB ? paper.altB?.[c.item.id] : undefined;
     const sol = alt != null ? alt : q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
-      : q.kind === 'open' ? (q.answer ?? '').trim() || paper.ans?.[c.item.id] || '' : '';
+      : q.kind === 'open' ? paper.ans?.[c.item.id] || (q.answer ?? '').trim() : '';
     const how = solOf(c.item.id);
     return sol || how ? [{ n: c.n, q, sol, how, prompt: tb?.prompt }] : [];
   });
