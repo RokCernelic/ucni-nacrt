@@ -37,8 +37,9 @@ export default function QuizPaper({ quiz, tasksById, activeId, onOpen, onMove, o
   /** nastavitve tiska v živo (ime / črta, QR, mešanje, verzija, skrita glava / okvir, pisava) */
   preview?: SheetPreview;
 }) {
-  const items = useMemo(() => itemsFromQuiz(quiz, tasksById), [quiz, tasksById]);
+  const baseItems = useMemo(() => itemsFromQuiz(quiz, tasksById), [quiz, tasksById]);
   const pv = preview;
+  const items = pv?.variant === 'B' && pv.itemsB ? pv.itemsB : baseItems;
   const layout = useMemo(() => layoutSheet(items, pv?.seed ?? null, { questions: !!pv?.questions, options: !!pv?.options }), [items, pv?.seed, pv?.questions, pv?.options]);
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {

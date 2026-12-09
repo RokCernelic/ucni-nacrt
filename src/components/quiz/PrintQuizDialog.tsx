@@ -32,8 +32,9 @@ async function imagesReady(timeoutMs = 5000) {
  * Možnosti in gumb za tisk kviza: enak list za vse (črta za ime) ali svoj test za vsakega učenca (ime, QR, skener);
  * premešanje vprašanj in/ali odgovorov. Uporabljata ga okno »Zaženi kviz« (način Natisnjeno) in samostojno okno za tisk.
  */
-export function PrintPanel({ items, title, quizId, cls, students, classPicker, onCancel, colGap, fontSize, halvesFixed, compact }: {
+export function PrintPanel({ items, itemsB, title, quizId, cls, students, classPicker, onCancel, colGap, fontSize, halvesFixed, compact }: {
   items: PrintItem[]; title: string; quizId: string | null; colGap?: number;
+  /** naloge verzije B (različice iz baze, isti id-ji kot `items`); uporabijo se pri »Verziji A in B« */ itemsB?: PrintItem[] | null;
   /** velikost pisave nalog (pt) */ fontSize?: number;
   /** dva testa na list določa pogled (urejevalnik); izbira se ne pokaže */ halvesFixed?: boolean;
   /** le gumbi (nastavitve so v orodni vrstici urejevalnika) */ compact?: boolean;
@@ -83,7 +84,10 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
   const setScanShared = (v: boolean) => setPrefs({ scanShared: v });
   /** skeniranje skupnega lista (brez okvirja z odgovori ni mogoče) */
   const scanShared = !perStudent && scanSharedRaw && !noFrame;
-  const hp = useHalvesPlan(items, halves, perStudent || scanShared, title, fontSize);
+  /** verzija B z drugimi nalogami (različice iz baze) */
+  const bMap = useMemo(() => (ab && itemsB ? new Map(itemsB.map(i => [i.id, i])) : null), [ab, itemsB]);
+  const forVariant = (list: PrintItem[], v?: string) => (v === 'B' && bMap ? list.map(i => bMap.get(i.id) ?? i) : list);
+  const hp = useHalvesPlan(items, halves, perStudent || scanShared, title, fontSize, ab ? itemsB : null);
   /** vprašanja, ki se prilegajo (pri dveh testih na list se preostala odrežejo za vse učence enako) */
   const effItems = useMemo(() => (halves && hp.plan ? items.filter(i => hp.plan!.keptIds.has(i.id)) : items), [halves, hp.plan, items]);
 
@@ -98,8 +102,8 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
         qr: await QRCode.toDataURL(sheetToken(sessionId, st.id), { margin: 0, width: 240, errorCorrectionLevel: 'M' }),
         // izrecen vrstni red (dva testa na list): številčenje gre po vrsti v bralnem redu; odgovori se po želji premešajo
         layout: orders?.[st.id]
-          ? layoutSheet(listItems, shuffleO ? seedOf(salt, st.id, i) : null, { questions: false, options: shuffleO, order: orders[st.id] })
-          : layoutSheet(listItems, qShuffle || shuffleO ? seedOf(salt, st.id, i) : null, { questions: qShuffle, options: shuffleO }),
+          ? layoutSheet(forVariant(listItems, ab ? variantOf(i) : undefined), shuffleO ? seedOf(salt, st.id, i) : null, { questions: false, options: shuffleO, order: orders[st.id] })
+          : layoutSheet(forVariant(listItems, ab ? variantOf(i) : undefined), qShuffle || shuffleO ? seedOf(salt, st.id, i) : null, { questions: qShuffle, options: shuffleO }),
       })));
     }
     // enak list brez imen: en list (X) ali verziji A in B; s sejo (skeniranje) še QR koda lista — učenca izbereš pri skeniranju
@@ -111,11 +115,14 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
         key: v, name: null, ...(ab ? { variant: v } : {}), ...(sessionId ? { shared: true } : {}),
         qr: sessionId ? await QRCode.toDataURL(sheetToken(sessionId, `${SHARED_SHEET}${v}`), { margin: 0, width: 240, errorCorrectionLevel: 'M' }) : null,
         layout: order
-          ? layoutSheet(listItems, shuffleO ? seed : null, { questions: false, options: shuffleO, order })
-          : layoutSheet(listItems, qShuffle || shuffleO ? seed : null, { questions: qShuffle, options: shuffleO }),
+          ? layoutSheet(forVariant(listItems, v), shuffleO ? seed : null, { questions: false, options: shuffleO, order })
+          : layoutSheet(forVariant(listItems, v), qShuffle || shuffleO ? seed : null, { questions: qShuffle, options: shuffleO }),
       };
     }));
   };
+
+  /** odgovori prostih nalog verzije B (za stran z rezultatom učenca) */
+  const altB = (list: PrintItem[]) => (bMap ? Object.fromEntries(list.flatMap(i => { const b = bMap.get(i.id); return b && b !== i && !i.choice && b.answerText ? [[i.id, b.answerText]] : []; })) : undefined);
 
   /** Vrstni red vprašanj za dva testa na list: številke po vrsti v bralnem redu, pri mešanju vprašanj drugačen za vsakega učenca. */
   const halvesOrder = (plan: HalvesPlan, forItems: PrintItem[], key: string | null, withQr: boolean): string[] => {
@@ -157,8 +164,8 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
         key, name: 'IME IN PRIIMEK', ...(variant ? { variant } : {}),
         qr: await QRCode.toDataURL(sheetToken('00000000-0000-0000-0000-000000000000', key), { margin: 0, width: 240, errorCorrectionLevel: 'M' }),
         layout: halves && hp.plan
-          ? layoutSheet(effItems, shuffleO ? seed : null, { questions: false, options: shuffleO, order: halvesOrder(hp.plan, effItems, qShuffle ? seed : null, true) })
-          : layoutSheet(effItems, qShuffle || shuffleO ? seed : null, { questions: qShuffle, options: shuffleO }),
+          ? layoutSheet(forVariant(effItems, variant), shuffleO ? seed : null, { questions: false, options: shuffleO, order: halvesOrder(hp.plan, effItems, qShuffle ? seed : null, true) })
+          : layoutSheet(forVariant(effItems, variant), qShuffle || shuffleO ? seed : null, { questions: qShuffle, options: shuffleO }),
       });
       const rnd = () => Math.random().toString(36).slice(2, 10);
       const pv = rnd();
@@ -195,7 +202,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
         const orders = exact ? Object.fromEntries(students.map((st, i) => [st.id, halvesOrder(exact!, printItems, qShuffle ? seedOf(salt, st.id, i) : null, true)])) : undefined;
         const variants = ab ? Object.fromEntries(students.map((st, i) => [st.id, variantOf(i)])) : undefined;
         // seja za skeniranje (odgovori gredo v skupno statistiko kvizov)
-        const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt, orders, variants });
+        const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt, orders, variants, altB: altB(printItems) });
         list = await buildSheets(printItems, session.id, session.paper!.salt, undefined, orders);
         setPrinted({ sessionId: session.id, scanQr: await QRCode.toDataURL(`${window.location.origin}/kvizi/skener`, { margin: 1, width: 220 }) });
       } else {
@@ -206,7 +213,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
           const k = (v: string) => `${SHARED_SHEET}${v.toLowerCase()}`;
           const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt,
             orders: orders ? Object.fromEntries(Object.entries(orders).map(([v, o]) => [k(v), o])) : undefined,
-            variants: Object.fromEntries(sharedKeys.map(v => [k(v), v])) });
+            variants: Object.fromEntries(sharedKeys.map(v => [k(v), v])), altB: altB(printItems) });
           list = await buildSheets(printItems, session.id, salt, undefined, orders);
           setPrinted({ sessionId: session.id, scanQr: await QRCode.toDataURL(`${window.location.origin}/kvizi/skener`, { margin: 1, width: 220 }) });
         } else {

@@ -199,9 +199,10 @@ export function planFor(items: PrintItem[], m: Measured, withQr: boolean): Halve
  * Izmeri višine glave in posameznih vprašanj (v skritem izrisu z enakimi slogi kot pri tisku) in iz njih izračuna izbor.
  * `node` je skriti merilni izris (prikaži ga nekje v komponenti); `plan` je null, dokler meritev ni pripravljena.
  */
-export function useHalvesPlan(items: PrintItem[], enabled: boolean, withQr: boolean, title: string, fontSize?: number) {
+export function useHalvesPlan(items: PrintItem[], enabled: boolean, withQr: boolean, title: string, fontSize?: number, alt?: PrintItem[] | null) {
   const base = useMemo(() => layoutSheet(items, null), [items]);
-  const seq = useMemo(() => [...base.choice, ...base.free], [base]);
+  /** `alt`: druga različica nalog (verzija B, isti id-ji) — za vsako nalogo velja višja od obeh */
+  const seq = useMemo(() => { const b = alt ? layoutSheet(alt, null) : null; return [...base.choice, ...base.free, ...(b ? [...b.choice, ...b.free] : [])]; }, [base, alt]);
   const ref = useRef<HTMLDivElement>(null);
   const [m, setM] = useState<Measured | null>(null);
 
@@ -212,7 +213,7 @@ export function useHalvesPlan(items: PrintItem[], enabled: boolean, withQr: bool
     const measure = () => {
       const head = ((el.querySelector('[data-h]') as HTMLElement | null)?.getBoundingClientRect().height ?? 0) * PX_MM;
       const heights: Record<string, number> = {};
-      el.querySelectorAll('[data-i]').forEach(n => { heights[(n as HTMLElement).dataset.i!] = (n as HTMLElement).getBoundingClientRect().height * PX_MM; });
+      el.querySelectorAll('[data-i]').forEach(n => { const id = (n as HTMLElement).dataset.i!; heights[id] = Math.max(heights[id] ?? 0, (n as HTMLElement).getBoundingClientRect().height * PX_MM); });
       setM(prev => {
         if (prev && Math.abs(prev.head - head) < 0.05) {
           const ks = Object.keys(heights);
@@ -232,8 +233,8 @@ export function useHalvesPlan(items: PrintItem[], enabled: boolean, withQr: bool
   const node = enabled && typeof document !== 'undefined' ? createPortal(
     <div ref={ref} className="pqz-preview pqz-hbox pqz-hmeasure" style={fontVar(fontSize)} aria-hidden>
       <div data-h style={{ display: 'flow-root' }}><SheetHead sheet={sample} title={title} placeholder /></div>
-      {seq.map(c => (
-        <div data-i={c.item.id} key={c.item.id} style={{ display: 'flow-root', width: `${c.item.choice || c.item.half ? COL_W : FULL_W}mm` }}>
+      {seq.map((c, k) => (
+        <div data-i={c.item.id} key={`${k}-${c.item.id}`} style={{ display: 'flow-root', width: `${c.item.choice || c.item.half ? COL_W : FULL_W}mm` }}>
           <div className="pqz-hitem" style={hGap(c.item)}><ItemBody c={c} /></div>
         </div>
       ))}

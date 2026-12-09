@@ -61,7 +61,8 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
   const freeSols = lay.free.flatMap(c => {
     const q = byId.get(c.item.id);
     if (!q) return [];
-    const sol = q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
+    const alt = paper.variants?.[studentId] === 'B' ? paper.altB?.[c.item.id] : undefined;
+    const sol = alt ? alt : q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
       : q.kind === 'open' ? (q.answer ?? '').trim() : '';
     return sol ? [{ n: c.n, q, sol }] : [];
   });

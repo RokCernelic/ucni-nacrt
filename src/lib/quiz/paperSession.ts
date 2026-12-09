@@ -17,6 +17,8 @@ export interface PaperInfo {
   orders?: Record<string, string[]>;
   /** verziji A / B: id učenca → verzija (seme mešanja je skupno verziji, ne učencu) */
   variants?: Record<string, string>;
+  /** verzija B z drugimi nalogami: id vprašanja → pravilni odgovor naloge B (proste naloge; za stran z rezultatom) */
+  altB?: Record<string, string>;
   /** vse postavke v izvirnem vrstnem redu (brez besedila) */
   items: (LayoutItem & { correct: string[]; points: number })[];
 }
@@ -37,6 +39,7 @@ export async function createPaperSession(opts: {
   orders?: Record<string, string[]>;
   /** verziji A / B: id učenca → 'A' | 'B' (vsi z isto verzijo imajo enak list) */
   variants?: Record<string, string>;
+  altB?: Record<string, string>;
 }): Promise<PaperSession> {
   const sb = getSupabaseBrowserClient();
   const salt = opts.salt ?? Math.random().toString(36).slice(2, 10);
@@ -47,7 +50,7 @@ export async function createPaperSession(opts: {
   const scanned = new Set(questions.map(q => q.id));
   for (const i of opts.items) if (!scanned.has(i.id) && i.points > 0) questions.push({ id: i.id, kind: 'open', manual: true, prompt: i.prompt, points: i.points });
   const paper: PaperInfo = {
-    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}),
+    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}), ...(opts.altB && Object.keys(opts.altB).length ? { altB: opts.altB } : {}),
     items: opts.items.map(i => ({ id: i.id, choice: i.choice, multi: i.multi, options: i.options.map(o => ({ id: o.id, text: '', ...(o.keepPlace ? { keepPlace: true } : {}) })), noShuffle: i.noShuffle, correct: i.correct, points: i.points })),
   };
   const { data, error } = await sb.from('quiz_sessions').insert({

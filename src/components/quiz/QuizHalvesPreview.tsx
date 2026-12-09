@@ -15,9 +15,11 @@ import { fontVar, type SheetPreview } from '@/lib/quiz/printPrefs';
  * sprednja in hrbtna stran), z vzorčnim imenom in QR kodo. Vprašanja, ki se ne prilegajo, so našteta spodaj.
  */
 export default function QuizHalvesPreview({ quiz, tasksById, onOpen, activeId, onSpacing, onImg, onHalf, preview: pv }: { quiz: Quiz; tasksById: Map<string, Task>; onOpen: (questionId: string) => void; activeId: string | null; onSpacing: (questionId: string, kind: 'gap' | 'space', mm: number | null) => void; onImg: (questionId: string, index: number, layout: ImgLayout | null) => void; onHalf?: (questionId: string, half: boolean) => void; preview?: SheetPreview }) {
-  const items = useMemo(() => itemsFromQuiz(quiz, tasksById), [quiz, tasksById]);
+  const baseItems = useMemo(() => itemsFromQuiz(quiz, tasksById), [quiz, tasksById]);
+  const items = pv?.variant === 'B' && pv.itemsB ? pv.itemsB : baseItems;
   const withQr = !pv || pv.withQr;
-  const { plan, node } = useHalvesPlan(items, true, withQr, quiz.title, pv?.fontSize);
+  // pri verzijah A / B se merita obe (višja različica naloge), da imata verziji enak izbor vprašanj
+  const { plan, node } = useHalvesPlan(baseItems, true, withQr, quiz.title, pv?.fontSize, pv?.itemsB);
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;

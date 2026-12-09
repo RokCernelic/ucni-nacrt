@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { openQuestionHtml, itemsFromQuiz, layoutSheet, hasSolutionText } from '@/lib/quiz/printSheet';
 import SolutionsPage from './SolutionsPage';
+import { variantBItems } from '@/lib/quiz/variantB';
 import QuizPaper from '@/components/quiz/QuizPaper';
 import DecimalInput from '@/components/DecimalInput';
 import QuizHalvesPreview from '@/components/quiz/QuizHalvesPreview';
@@ -410,6 +411,9 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
 
   // ── nastavitve tiska v orodni vrstici (predogled v živo + gumb Natisni) ──
   const printItems = useMemo(() => (draft ? itemsFromQuiz(draft, taskById) : []), [draft, taskById]);
+  /** verzija B: naloge zamenjane z različicami iz baze (ugnezdene naloge) */
+  const printItemsB = useMemo(() => (draft && prefs.ab ? variantBItems(draft, printItems, tasks) : null), [draft, prefs.ab, printItems, tasks]);
+  const pvSheet = { ...sheetPreview(prefs, draft?.sheet?.fontSize, abView), itemsB: printItemsB };
 
   if (loading || !lib.loaded) return null;
 
@@ -671,7 +675,7 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
                 <button style={{ ...btn(), borderColor: 'var(--forest)', fontWeight: 600 }} onClick={openBank}
                   title="Odpre bazo nalog: obkljukaš eno ali več nalog in jih dodaš v kviz">+ Iz baze nalog</button>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
-                  <PrintPanel compact items={printItems} title={draft.title} quizId={draft.id} colGap={draft.sheet?.colGap} fontSize={draft.sheet?.fontSize}
+                  <PrintPanel compact items={printItems} itemsB={printItemsB} title={draft.title} quizId={draft.id} colGap={draft.sheet?.colGap} fontSize={draft.sheet?.fontSize}
                     halvesFixed={view === 'halves'} cls={classes.find(c => c.id === printClassId)} students={printStudents} onCancel={() => {}} />
                 </div>
               </div>
@@ -733,18 +737,19 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
           <div style={{ overflowX: 'auto', margin: '0 -32px', padding: '4px 0 8px' }}>
             <QuizPaper quiz={draft} tasksById={taskById} activeId={drawerOpen ? active : null}
               onOpen={id => { flush(); setActive(id); }} onMove={moveOnSheet} onDuplicate={duplicateById} onDelete={deleteById}
-              onSpacing={setSpacing} onColGap={setColGap} onImg={setImg} onHalf={setHalf} preview={sheetPreview(prefs, draft.sheet?.fontSize, abView)} />
+              onSpacing={setSpacing} onColGap={setColGap} onImg={setImg} onHalf={setHalf} preview={pvSheet} />
           </div>
         )}
         {view === 'halves' && <QuizHalvesPreview quiz={draft} tasksById={taskById} activeId={drawerOpen ? active : null} onOpen={id => { flush(); setActive(id); }}
-          onSpacing={(id, kind, mm) => setSpacing(id, kind === 'gap' ? 'gapHalf' : 'space', mm)} onImg={setImg} onHalf={setHalf} preview={sheetPreview(prefs, draft.sheet?.fontSize, abView)} />}
+          onSpacing={(id, kind, mm) => setSpacing(id, kind === 'gap' ? 'gapHalf' : 'space', mm)} onImg={setImg} onHalf={setHalf} preview={pvSheet} />}
         {view !== 'list' && prefs.withSolutions && printItems.some(hasSolutionText) && (() => {
-          const pv = sheetPreview(prefs, draft.sheet?.fontSize, abView);
-          const layout = prefs.ab ? layoutSheet(printItems, pv.seed, { questions: pv.questions, options: pv.options }) : undefined;
+          const pv = pvSheet;
+          const solItems = abView === 'B' && printItemsB ? printItemsB : printItems;
+          const layout = prefs.ab ? layoutSheet(solItems, pv.seed, { questions: pv.questions, options: pv.options }) : undefined;
           return (
             <div style={{ overflowX: 'auto', margin: '16px -32px 0', padding: '4px 0 8px' }}>
               <div className="pqz-preview" style={{ width: 'fit-content', margin: '0 auto', ...fontVar(draft.sheet?.fontSize) }}>
-                <SolutionsPage items={printItems} title={draft.title} layout={layout} variant={prefs.ab ? abView : undefined} />
+                <SolutionsPage items={solItems} title={draft.title} layout={layout} variant={prefs.ab ? abView : undefined} />
               </div>
             </div>
           );

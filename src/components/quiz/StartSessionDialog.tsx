@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useMasterClasses } from '@/hooks/useMasterClasses';
 import { PrintPanel } from '@/components/quiz/PrintQuizDialog';
 import { itemsFromQuiz } from '@/lib/quiz/printSheet';
+import { variantBItems } from '@/lib/quiz/variantB';
 import { useTasks } from '@/hooks/useTasks';
 import { useRoster } from '@/hooks/useRoster';
 import { useQuizLibrary } from '@/hooks/useQuizLibrary';
@@ -46,6 +47,7 @@ export default function StartSessionDialog({ quiz, onClose }: { quiz: Quiz; onCl
   const { tasks: bankTasks } = useTasks();
   const taskMap = useMemo(() => new Map(bankTasks.map(t => [t.id, t])), [bankTasks]);
   const printItems = useMemo(() => itemsFromQuiz(quiz, taskMap), [quiz, taskMap]);
+  const printItemsB = useMemo(() => variantBItems(quiz, printItems, bankTasks), [quiz, printItems, bankTasks]);
   const incomplete = quiz.questions.filter(q => questionProblems(q).length > 0).length;
   const missingPins = students.filter(s => !s.pin).length;
   const teacherPin = getTeacherPin();
@@ -157,7 +159,7 @@ export default function StartSessionDialog({ quiz, onClose }: { quiz: Quiz; onCl
         {error && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: '#c0392b', margin: '0 0 12px' }}>{error}</p>}
 
         {printWay ? (
-          <PrintPanel items={printItems} title={quiz.title} quizId={quiz.id} cls={cls} students={students} onCancel={onClose} colGap={quiz.sheet?.colGap} fontSize={quiz.sheet?.fontSize} />
+          <PrintPanel items={printItems} itemsB={printItemsB} title={quiz.title} quizId={quiz.id} cls={cls} students={students} onCancel={onClose} colGap={quiz.sheet?.colGap} fontSize={quiz.sheet?.fontSize} />
         ) : (
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
             <button onClick={onClose} style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', padding: '9px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--ink)', cursor: 'pointer' }}>Prekliči</button>

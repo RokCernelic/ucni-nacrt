@@ -1,4 +1,5 @@
 'use client';
+import type { PrintItem } from './printSheet';
 
 import { useEffect, useState, type CSSProperties } from 'react';
 
@@ -68,6 +69,8 @@ export interface SheetPreview {
   /** razredi za skrito glavo / okvir */
   hideCls: string;
   fontSize?: number;
+  /** naloge verzije B (zamenjane z različicami iz baze); uporabijo se, ko je `variant` 'B' */
+  itemsB?: PrintItem[] | null;
 }
 
 export function sheetPreview(p: PrintPrefs, fontSize: number | undefined, variant: 'A' | 'B'): SheetPreview {
