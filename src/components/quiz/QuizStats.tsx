@@ -110,7 +110,7 @@ export default function QuizStats() {
   // natisnjeni kvizi brez shranjenih rešitev (starejši): dodaj jih iz baze nalog, da jih učenci vidijo na strani z rezultatom
   const filledRef = useRef(new Set<string>());
   useEffect(() => {
-    const todo = rows.map(r => r.s).filter(x => x.paper && !(x.paper as { solsFilled?: boolean }).solsFilled && !filledRef.current.has(x.id));
+    const todo = rows.map(r => r.s).filter(x => x.paper && !((x.paper as { solsFilled?: boolean }).solsFilled && (x.paper as { bodies?: unknown }).bodies) && !filledRef.current.has(x.id));
     if (!todo.length) return;
     todo.forEach(x => filledRef.current.add(x.id));
     void (async () => { for (const x of todo) await backfillPaperSols(x.id); })();

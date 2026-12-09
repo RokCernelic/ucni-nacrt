@@ -710,7 +710,7 @@ export default function LiveSession({ sessionId }: { sessionId: string }) {
 
   useEffect(() => { if (user) void refetch(); }, [user, refetch]);
   // natisnjen kviz brez shranjenih rešitev (starejši): dodaj jih iz baze nalog, da jih učenci vidijo na strani z rezultatom
-  const needSols = !!session?.paper && !(session.paper as { solsFilled?: boolean }).solsFilled;
+  const needSols = !!session?.paper && !((session.paper as { solsFilled?: boolean; bodies?: unknown }).solsFilled && (session.paper as { bodies?: unknown }).bodies);
   useEffect(() => { if (user && needSols) void backfillPaperSols(sessionId); }, [user, needSols, sessionId]);
 
   // obvestila v živo + rezervno osveževanje

@@ -32,7 +32,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
   }, [sessionId, studentId]);
 
   // starejše seje brez shranjenih rešitev: učitelj (prijavljen) jih ob ogledu doda iz baze nalog — nato jih vidijo vsi učenci
-  const needSols = res?.status === 'ended' && !res.paper.solsFilled;
+  const needSols = res?.status === 'ended' && (!res.paper.solsFilled || !res.paper.bodies);
   useEffect(() => {
     if (!needSols) return;
     void backfillPaperSols(sessionId).then(f => { if (f) setRes(r => (r && r.status === 'ended' ? { ...r, paper: { ...r.paper, ...f, solsFilled: true } } : r)); });
@@ -68,13 +68,14 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
   /** verzija B z drugimi nalogami: besedilo in rešitev naloge, kot jo je imel učenec */
   const isB = paper.variants?.[studentId] === 'B';
   const textOf = (id: string) => (isB ? paper.textB?.[id] : undefined);
-  const solOf = (id: string) => { const tb = textOf(id); return tb ? tb.solution : paper.sols?.[id]; };
-  const solBox = (html: string) => (
-    <div style={{ marginTop: '8px', padding: '8px 12px', borderRadius: 'var(--r-sm)', background: '#f3f8f1', border: '1px solid #cfe3c9', fontSize: '14px' }}>
-      <b style={{ color: 'var(--green-ok)', display: 'block', marginBottom: '4px' }}>Rešitev</b>
-      <Rich html={html} />
-    </div>
-  );
+  /** besedilo naloge s slikami (HTML), če je shranjeno */
+  const bodyOf = (id: string) => textOf(id)?.html ?? paper.bodies?.[id];
+  const promptView = (n: number, id: string, plain: string) => {
+    const html = bodyOf(id);
+    return html
+      ? <div style={{ display: 'flex', gap: '6px', fontSize: '15px', color: 'var(--ink)' }}><b>{n}.</b><Rich html={html} style={{ flex: 1 }} /></div>
+      : <div style={{ fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{n}.</b> {plain}</div>;
+  };
   /** rešitve prostih nalog (številske: pravilna vrednost; odprte: vzorčni odgovor, če ga je učitelj zapisal) */
   const freeSols = lay.free.flatMap(c => {
     const q = byId.get(c.item.id);
@@ -83,8 +84,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
     const alt = tb ? tb.answer ?? '' : isB ? paper.altB?.[c.item.id] : undefined;
     const sol = alt != null ? alt : q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
       : q.kind === 'open' ? paper.ans?.[c.item.id] || (q.answer ?? '').trim() : '';
-    const how = solOf(c.item.id);
-    return sol || how ? [{ n: c.n, q, sol, how, prompt: tb?.prompt }] : [];
+    return sol ? [{ n: c.n, q, sol, prompt: tb?.prompt }] : [];
   });
   const classAvg = cls.length ? ceilPct(cls.reduce((t, a) => t + scoreAnswers(quiz, a).percent, 0) / cls.length) : null;
   const label: React.CSSProperties = { fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)', margin: '0 0 12px' };
@@ -168,10 +168,10 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
             return (
               <li key={c.n}>
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'baseline' }}>
-                  <div style={{ flex: 1, fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{c.n}.</b> {textOf(q.id)?.prompt ?? promptText(q)}</div>
+                  <div style={{ flex: 1 }}>{promptView(c.n, q.id, textOf(q.id)?.prompt ?? promptText(q))}</div>
                   {okPct !== null && <b style={{ fontSize: '13px', color: gradeColor(okPct), whiteSpace: 'nowrap' }}>{okPct} % pravilno</b>}
                 </div>
-                {q.image && !textOf(q.id) && (/* eslint-disable-next-line @next/next/no-img-element */
+                {q.image && !textOf(q.id) && !bodyOf(q.id) && (/* eslint-disable-next-line @next/next/no-img-element */
                   <img src={q.image} alt="" style={{ maxWidth: '100%', maxHeight: '220px', marginTop: '6px', borderRadius: 'var(--r-sm)' }} />)}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px' }}>
                   {c.options.map(o => {
@@ -194,7 +194,6 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
                   })}
                   {!v && took && <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Nisi odgovoril.</span>}
                 </div>
-                {solOf(q.id) && solBox(solOf(q.id)!)}
               </li>
             );
           })}
@@ -206,15 +205,14 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
         <div style={{ ...box, marginTop: '14px' }}>
           <h2 style={label}>Rešitve ostalih nalog (vrstni red tvojega lista)</h2>
           <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {freeSols.map(({ n, q, sol, how, prompt }) => (
+            {freeSols.map(({ n, q, sol, prompt }) => (
               <li key={n}>
-                <div style={{ fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{n}.</b> {prompt ?? promptText(q)}</div>
-                {q.image && !prompt && (/* eslint-disable-next-line @next/next/no-img-element */
+                {promptView(n, q.id, prompt ?? promptText(q))}
+                {q.image && !prompt && !bodyOf(q.id) && (/* eslint-disable-next-line @next/next/no-img-element */
                   <img src={q.image} alt="" style={{ maxWidth: '100%', maxHeight: '220px', marginTop: '6px', borderRadius: 'var(--r-sm)' }} />)}
                 {sol && <div style={{ marginTop: '6px', padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--green-ok)', fontSize: '14px', whiteSpace: 'pre-wrap' }}>
                   <b style={{ color: 'var(--green-ok)' }}>Odgovor:</b> {/<[a-z][\s\S]*>/i.test(sol) ? <Rich html={sol} /> : sol}
                 </div>}
-                {how && solBox(how)}
               </li>
             ))}
           </ol>

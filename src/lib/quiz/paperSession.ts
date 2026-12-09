@@ -23,6 +23,8 @@ export interface PaperInfo {
   sols?: Record<string, string>;
   /** odgovori prostih nalog (»Odgovor / rešitev« naloge v bazi) za stran z rezultatom: id vprašanja → odgovor (HTML ali besedilo) */
   ans?: Record<string, string>;
+  /** besedilo nalog (HTML s slikami) za stran z rezultatom: id vprašanja → HTML */
+  bodies?: Record<string, string>;
   /** rešitve in odgovori so bili (naknadno) dodani iz baze nalog */
   solsFilled?: boolean;
   /** verzija B z drugimi nalogami: besedilo, možnosti, odgovor in rešitev naloge B (za stran z rezultatom) */
@@ -31,7 +33,7 @@ export interface PaperInfo {
   items: (LayoutItem & { correct: string[]; points: number })[];
 }
 /** Besedilo naloge za stran z rezultatom (verzija B). */
-export interface PaperText { prompt: string; options?: { id: string; text: string }[]; answer?: string; solution?: string }
+export interface PaperText { prompt: string; html?: string; options?: { id: string; text: string }[]; answer?: string; solution?: string }
 export type PaperSession = QuizSession & { paper: PaperInfo | null };
 
 const sols = (items: PrintItem[]) => {
@@ -49,7 +51,7 @@ const textB = (items: PrintItem[], itemsB?: PrintItem[]) => {
   for (const b of itemsB) {
     const x = a.get(b.id);
     if (!x || x.html === b.html) continue;
-    o[b.id] = { prompt: b.prompt, ...(b.choice ? { options: b.options.map(p => ({ id: p.id, text: p.text })) } : {}), ...(b.answerText ? { answer: b.answerText } : {}), ...(b.solution ? { solution: b.solution } : {}) };
+    o[b.id] = { prompt: b.prompt, html: b.html, ...(b.choice ? { options: b.options.map(p => ({ id: p.id, text: p.text })) } : {}), ...(b.answerText ? { answer: b.answerText } : {}), ...(b.solution ? { solution: b.solution } : {}) };
   }
   return Object.keys(o).length ? o : undefined;
 };
@@ -81,7 +83,7 @@ export async function createPaperSession(opts: {
   const scanned = new Set(questions.map(q => q.id));
   for (const i of opts.items) if (!scanned.has(i.id) && i.points > 0) questions.push({ id: i.id, kind: 'open', manual: true, prompt: i.prompt, points: i.points });
   const paper: PaperInfo = {
-    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}), ...(sols(opts.items) ? { sols: sols(opts.items) } : {}), ...(ansOf(opts.items) ? { ans: ansOf(opts.items) } : {}), solsFilled: true, ...(textB(opts.items, opts.itemsB) ? { textB: textB(opts.items, opts.itemsB) } : {}),
+    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}), ...(sols(opts.items) ? { sols: sols(opts.items) } : {}), ...(ansOf(opts.items) ? { ans: ansOf(opts.items) } : {}), solsFilled: true, bodies: Object.fromEntries(opts.items.map(i => [i.id, i.html])), ...(textB(opts.items, opts.itemsB) ? { textB: textB(opts.items, opts.itemsB) } : {}),
     items: opts.items.map(i => ({ id: i.id, choice: i.choice, multi: i.multi, options: i.options.map(o => ({ id: o.id, text: '', ...(o.keepPlace ? { keepPlace: true } : {}) })), noShuffle: i.noShuffle, correct: i.correct, points: i.points })),
   };
   const { data, error } = await sb.from('quiz_sessions').insert({
@@ -173,12 +175,12 @@ export async function isPaperOpen(sessionId: string): Promise<boolean> {
  * Rešitve za seje, natisnjene pred shranjevanjem rešitev v sejo: učitelj (prijavljen, v svojem brskalniku s kvizi)
  * jih ob odprtju strani z rezultatom doda iz baze nalog — nato jih vidijo vsi učenci. Vrne rešitve ali null.
  */
-export async function backfillPaperSols(sessionId: string): Promise<{ sols: Record<string, string>; ans: Record<string, string> } | null> {
+export async function backfillPaperSols(sessionId: string): Promise<{ sols: Record<string, string>; ans: Record<string, string>; bodies: Record<string, string> } | null> {
   try {
     const sb = getSupabaseBrowserClient();
     const { data } = await sb.from('quiz_sessions').select('quiz_id, paper').eq('id', sessionId).maybeSingle();
     const row = data as { quiz_id: string | null; paper: PaperInfo | null } | null;
-    if (!row?.paper || row.paper.solsFilled || !row.quiz_id) return null;
+    if (!row?.paper || (row.paper.solsFilled && row.paper.bodies) || !row.quiz_id) return null;
     type Q = { id: string; questions: Question[] };
     const parse = (v: unknown): Q[] => { try { const x = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(x) ? x as Q[] : []; } catch { return []; } };
     let quiz = parse(localStorage.getItem('ucni-nacrt-quizzes')).find(q => q.id === row.quiz_id);
@@ -191,16 +193,19 @@ export async function backfillPaperSols(sessionId: string): Promise<{ sols: Reco
     if (!quiz) return null;
     const taskOf = new Map(quiz.questions.flatMap(q => (q.taskId ? [[q.id, q.taskId] as const] : [])));
     const ids = [...new Set(row.paper.items.flatMap(i => (taskOf.has(i.id) ? [taskOf.get(i.id)!] : [])))];
-    if (!ids.length) { await sb.from('quiz_sessions').update({ paper: { ...row.paper, solsFilled: true } }).eq('id', sessionId); return null; }
-    const { data: tasks } = await sb.from('tasks').select('id, answer, solution').in('id', ids);
-    const rows = (tasks ?? []) as { id: string; answer: string | null; solution: string | null }[];
+    if (!ids.length) { await sb.from('quiz_sessions').update({ paper: { ...row.paper, solsFilled: true, bodies: row.paper.bodies ?? {} } }).eq('id', sessionId); return null; }
+    const { data: tasks } = await sb.from('tasks').select('id, body, answer, solution').in('id', ids);
+    const rows = (tasks ?? []) as { id: string; body: string | null; answer: string | null; solution: string | null }[];
+    const bodyBy = new Map(rows.map(t => [t.id, t.body]));
     const solBy = new Map(rows.map(t => [t.id, t.solution]));
     const ansBy = new Map(rows.map(t => [t.id, t.answer]));
     const filled = (h?: string | null) => !!h && (h.includes('<img') || h.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() !== '');
     const sols = Object.fromEntries(row.paper.items.flatMap(i => { const s = solBy.get(taskOf.get(i.id) ?? ''); return filled(s) ? [[i.id, s!]] : []; }));
     const ans = { ...(row.paper.ans ?? {}), ...Object.fromEntries(row.paper.items.flatMap(i => { const a = ansBy.get(taskOf.get(i.id) ?? ''); return !i.choice && filled(a) ? [[i.id, a!]] : []; })) };
     const all = { ...(row.paper.sols ?? {}), ...sols };
-    const { error } = await sb.from('quiz_sessions').update({ paper: { ...row.paper, sols: all, ans, solsFilled: true } }).eq('id', sessionId);
-    return error ? null : { sols: all, ans };
+    // besedilo prostih nalog iz baze (izbirne: besedilo ima že posnetek seje, telo naloge bi podvojilo možnosti)
+    const bodies = { ...Object.fromEntries(row.paper.items.flatMap(i => { const b = bodyBy.get(taskOf.get(i.id) ?? ''); return !i.choice && filled(b) ? [[i.id, b!]] : []; })), ...(row.paper.bodies ?? {}) };
+    const { error } = await sb.from('quiz_sessions').update({ paper: { ...row.paper, sols: all, ans, bodies, solsFilled: true } }).eq('id', sessionId);
+    return error ? null : { sols: all, ans, bodies };
   } catch { return null; }
 }
