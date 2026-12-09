@@ -16,7 +16,6 @@ import {
 import { questionProblems, parseNumber, NUMERIC_REL_TOLERANCE } from '@/lib/quiz/scoring';
 import { downscaleImage } from '@/lib/quiz/image';
 import { questionsLabel, pointsLabel, formatNumber, dateTimeLabel } from '@/lib/quiz/format';
-import { parseQuizText, readTextFile, type TextImportResult } from '@/lib/quiz/textImport';
 import type { Quiz, Question, McQuestion, NumericQuestion, QuizFolder, ImgLayout } from '@/lib/quiz/types';
 import StartSessionDialog from '@/components/quiz/StartSessionDialog';
 import { PrintPanel } from '@/components/quiz/PrintQuizDialog';
@@ -328,9 +327,6 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved');
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  const [importResult, setImportResult] = useState<(TextImportResult & { file: string; mode: 'replace' | 'merge' }) | null>(null);
-  const importRef = useRef<HTMLInputElement>(null);
-  const importMode = useRef<'replace' | 'merge'>('merge');
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<Quiz | null>(null);
   const draftRef = useRef<Quiz | null>(null);
@@ -502,6 +498,10 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
     const d = draftRef.current;
     if (d) update({ ...d, sheet: { ...d.sheet, fontSize: clampFont(pt) === DEFAULT_FONT ? undefined : clampFont(pt) } });
   };
+  const setHidePoints = (hide: boolean) => {
+    const d = draftRef.current;
+    if (d) update({ ...d, sheet: { ...d.sheet, hidePoints: hide || undefined } });
+  };
   const setColGap = (mm: number | null) => {
     const d = draftRef.current;
     if (d) update({ ...d, sheet: { ...d.sheet, colGap: mm ?? undefined } });
@@ -574,24 +574,6 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
     setQuestions(qs);
   };
 
-  const importFile = async (file: File | undefined) => {
-    if (!file) return;
-    const mode = importMode.current;
-    const res = parseQuizText(await readTextFile(file));
-    if (!res.questions.length) { setImportResult({ ...res, file: file.name, mode }); return; }
-    // prazen začetni osnutek (eno nedotaknjeno vprašanje) se ne šteje za obstoječa vprašanja
-    const untouched = draft.questions.length === 1 && questionProblems(draft.questions[0]).length > 0
-      && !draft.questions[0].prompt.trim() && !draft.questions[0].image;
-    const existing = untouched ? [] : draft.questions;
-    if (mode === 'replace' && existing.length > 0
-      && !confirm(`Zamenjam vseh ${existing.length} obstoječih vprašanj z ${res.questions.length} iz datoteke? Obstoječa vprašanja bodo izbrisana.`)) return;
-    const title = res.title && (mode === 'replace' || !draft.title.trim() || draft.title === 'Nov kviz') ? res.title : draft.title;
-    const before = draft;
-    update({ ...draft, title, questions: mode === 'replace' ? res.questions : [...existing, ...res.questions] });
-    if (mode === 'replace' && existing.length) offerUndo(`Zamenjanih ${existing.length} vprašanj`, async () => { const cur = draftRef.current; if (cur) update({ ...cur, title: before.title, questions: before.questions }); });
-    setImportResult({ ...res, file: file.name, mode });
-  };
-  const pickImport = (mode: 'replace' | 'merge') => { importMode.current = mode; importRef.current?.click(); };
 
   const incomplete = draft.questions.filter(q => questionProblems(q).length > 0).length;
   const maxPoints = draft.questions.reduce((s, q) => s + q.points, 0);
@@ -691,7 +673,9 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
               )}
               {chk(!prefs.noHead, v => setPrefs({ noHead: !v }), 'Glava', 'Vrstica z razredom, naslovom, datumom in imenom')}
               {chk(!prefs.noFrame, v => setPrefs({ noFrame: !v }), 'Okvir z odgovori', 'Okvir s krogci in QR kodo — brez njega lista ni mogoče skenirati')}
-              {chk(!draft.sheet?.hidePoints, v => { const d = draftRef.current; if (d) update({ ...d, sheet: { ...d.sheet, hidePoints: !v || undefined } }); }, 'Točke ob nalogah', 'Okvirčki za točke ob nalogah; brez njih dobijo naloge več prostora')}
+              <label title="Okvirčki za točke ob nalogah; brez njih dobijo naloge več prostora" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                <input type="checkbox" checked={!draft.sheet?.hidePoints} onChange={e => setHidePoints(!e.target.checked)} />Točke ob nalogah
+              </label>
               {chk(prefs.withSolutions, v => setPrefs({ withSolutions: v }), 'Stran z rešitvami', 'Na koncu natisa stran s pravilnimi odgovori in rešitvami (za učitelja)')}
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }} title="Velikost pisave nalog na listu (velja tudi za tisk)">
                 <button onClick={() => setFont(fs - 0.5)} disabled={fs <= 7} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px' }}>A−</button>
@@ -731,31 +715,8 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
           <button style={{ ...btn(), borderColor: 'var(--forest)', fontWeight: 600 }} onClick={() => { flush(); setPicking(true); }}
             title="Odpre bazo nalog: obkljukaš eno ali več nalog in jih dodaš v kviz">+ Iz baze nalog</button>
           <span style={{ flex: 1 }} />
-          <button style={btn()} title="Izbriše vsa obstoječa vprašanja in uvozi vprašanja iz besedilne datoteke (.txt)" onClick={() => pickImport('replace')}>📄 Uvozi in zamenjaj</button>
-          <button style={btn()} title="Doda vprašanja iz besedilne datoteke (.txt) za obstoječimi vprašanji" onClick={() => pickImport('merge')}>📄 Uvozi in združi</button>
-          <a href="/primer-kviz.txt" download style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--muted)' }}>primer datoteke</a>
-          <input ref={importRef} type="file" accept=".txt,text/plain" hidden
-            onChange={e => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
 
-        {importResult && (
-          <div style={{ margin: '-4px 0 16px', padding: '12px 14px', borderRadius: 'var(--r-md)', fontFamily: 'var(--font-sans)', fontSize: '13px', lineHeight: 1.5,
-            background: importResult.errors.length ? '#fdf6e3' : '#eef6ee', border: `1px solid ${importResult.errors.length ? '#ecd9a8' : '#bfe3c0'}` }}>
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'baseline' }}>
-              <strong style={{ color: 'var(--ink)' }}>
-                {importResult.file} — {importResult.mode === 'replace' ? 'zamenjano z' : 'dodano'}: {questionsLabel(importResult.questions.length)}
-                {importResult.errors.length > 0 && ` · preskočeno: ${importResult.errors.length}`}
-              </strong>
-              <span style={{ flex: 1 }} />
-              <button onClick={() => setImportResult(null)} style={{ ...iconBtn, width: '24px', height: '24px' }} title="Zapri">×</button>
-            </div>
-            {importResult.errors.length > 0 && (
-              <ul style={{ margin: '6px 0 0', paddingLeft: '18px', color: '#8a5a00' }}>
-                {importResult.errors.map((er, i) => <li key={i}>vrstica {er.line}: {er.message}</li>)}
-              </ul>
-            )}
-          </div>
-        )}
 
         {view === 'a4' && (
           <div style={{ overflowX: 'auto', margin: '0 -32px', padding: '4px 0 8px' }}>
