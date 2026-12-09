@@ -136,7 +136,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
       if (!prep) return;
       const { buildPrintDocx } = await import('@/lib/quizDocx');
       const blob = await buildPrintDocx({
-        title, className: cls?.name, sheets: prep.list, noHead, noFrame,
+        title, className: cls?.name, sheets: prep.list, noHead, noFrame, fontSize,
         solutions: withSolutions && hasSolutions ? (ab ? variantLayouts(prep.list) : [{ layout: layoutSheet(prep.printItems, null) }]) : null,
       });
       const name = `${title || 'Kviz'}${cls && (perStudent || scanShared) ? ` ${cls.name}` : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Kviz';
@@ -336,18 +336,18 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
       {hp.node}
       {!compact && (<>
       <label style={{ ...labelStyle, margin: '14px 0 4px' }}>
-        <input type="checkbox" checked={noHead} onChange={e => setNoHead(e.target.checked)} style={{ marginTop: '3px' }} />
-        <span>Brez glave
+        <input type="checkbox" checked={!noHead} onChange={e => setNoHead(!e.target.checked)} style={{ marginTop: '3px' }} />
+        <span>Glava
           <span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>
-            Ne natisne vrstice z razredom, naslovom, datumom in imenom (ter napisa nad QR kodo). Okvir z odgovori in QR koda ostaneta, skeniranje deluje.{perStudent ? ' Ime učenca se ne natisne — list prepozna skener po QR kodi.' : ''}
+            Natisne vrstico z razredom, naslovom, datumom in imenom (ter napis nad QR kodo). Brez glave okvir z odgovori in QR koda ostaneta, skeniranje deluje.{perStudent ? ' Brez glave se ime učenca ne natisne — list prepozna skener po QR kodi.' : ''}
           </span>
         </span>
       </label>
       <label style={{ ...labelStyle, margin: '10px 0 4px' }}>
-        <input type="checkbox" checked={noFrame} onChange={e => setNoFrame(e.target.checked)} style={{ marginTop: '3px' }} />
-        <span>Brez okvirja z odgovori
+        <input type="checkbox" checked={!noFrame} onChange={e => setNoFrame(!e.target.checked)} style={{ marginTop: '3px' }} />
+        <span>Okvir z odgovori
           <span style={{ display: 'block', fontSize: '12px', color: noFrame ? '#b7791f' : 'var(--muted)' }}>
-            Ne natisne okvirja s krogci, črnimi kvadratki in QR kodo — izbirne naloge učenci rešijo kar ob možnostih (npr. obkrožijo črko).{noFrame ? ' ⚠ Takega lista ni mogoče skenirati; rezultate vpišeš ročno.' : ''}
+            Natisne okvir s krogci, črnimi kvadratki in QR kodo (za skeniranje). Brez okvirja učenci izbirne naloge rešijo kar ob možnostih (npr. obkrožijo črko).{noFrame ? ' ⚠ Takega lista ni mogoče skenirati; rezultate vpišeš ročno.' : ''}
           </span>
         </span>
       </label>
@@ -383,7 +383,7 @@ export function PrintPanel({ items, title, quizId, cls, students, classPicker, o
         <button onClick={() => void exportWord()} disabled={!canPrint}
           title={`Prenese iste liste kot tisk kot Wordov dokument (.docx): glava, okvir s krogci in QR kodo, naloge${perStudent || scanShared ? ' — tako kot tisk ustvari sejo za skener' : ''}${halves ? '; vsak test na svoji strani (dva testa na list le pri tisku)' : ''}`}
           style={{ fontSize: '13px', padding: '9px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--forest)', cursor: canPrint ? 'pointer' : 'not-allowed', opacity: canPrint ? 1 : 0.5 }}>
-          {compact ? '⬇ Word (kot natis)' : '⬇ Izvozi v Word'}
+          ⬇ Izvozi v Word
         </button>
         <button onClick={() => void print()} disabled={!canPrint}
           style={{ fontSize: '13px', fontWeight: 600, padding: '9px 18px', borderRadius: 'var(--r-sm)', border: 'none', background: 'var(--forest)', color: '#fff', cursor: canPrint ? 'pointer' : 'not-allowed', opacity: canPrint ? 1 : 0.5 }}>

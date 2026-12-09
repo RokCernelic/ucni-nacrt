@@ -644,20 +644,12 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
                   background: view === v ? 'var(--forest)' : 'transparent', color: view === v ? '#fff' : 'var(--forest)' }}>{l}</button>
             ))}
           </div>
-          <button onClick={() => void exportWord()} disabled={wordBusy || draft.questions.length === 0}
+          {view === 'list' && <button onClick={() => void exportWord()} disabled={wordBusy || draft.questions.length === 0}
             title="Prenese kviz kot Wordov dokument (.docx), ki ga lahko urejaš: naloge, možnosti, prostor za odgovor in na koncu rešitve"
             style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', fontWeight: 500, padding: '6px 12px', borderRadius: 'var(--r-sm)', cursor: 'pointer', whiteSpace: 'nowrap',
               border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--forest)', opacity: wordBusy ? 0.6 : 1 }}>
             {wordBusy ? '… pripravljam' : '⬇ Izvozi v Word'}
-          </button>
-          {view !== 'list' && (
-            <button onClick={() => { const d = draftRef.current; if (d) update({ ...d, sheet: { ...d.sheet, hidePoints: !d.sheet?.hidePoints || undefined } }); }}
-              title={draft.sheet?.hidePoints ? 'Pokaži okvirčke za točke ob nalogah' : 'Skrij okvirčke za točke — naloge dobijo več prostora'}
-              style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', fontWeight: 500, padding: '6px 12px', borderRadius: 'var(--r-sm)', cursor: 'pointer', whiteSpace: 'nowrap',
-                border: '1px solid var(--hairline)', background: draft.sheet?.hidePoints ? 'transparent' : '#eef6ee', color: 'var(--forest)' }}>
-              {draft.sheet?.hidePoints ? '☐ Točke skrite' : '☑ Točke prikazane'}
-            </button>
-          )}
+          </button>}
           <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
             {view === 'a4' ? 'Kot natisnjen list: klik na nalogo jo odpre, črtkane ločilne črte povlečeš za razmik.'
               : view === 'halves' ? 'Kot natisnjena dva testa na en list A4 (zgoraj in spodaj): klik na nalogo jo odpre, črtkane ločilne črte povlečeš za razmik.'
@@ -675,7 +667,7 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
           const small: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '12px', padding: '4px 8px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'var(--canvas)', color: 'var(--ink)' };
           return (
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', margin: '-4px 0 14px', padding: '10px 12px', border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', background: 'var(--surface)', fontFamily: 'var(--font-sans)' }}>
-              <b style={{ fontSize: '12px', color: 'var(--forest)' }}>Tisk</b>
+              <b style={{ fontSize: '12px', color: 'var(--forest)' }}>Nastavitve lista</b>
               <select value={prefs.perStudent ? 'u' : 'x'} onChange={e => setPrefs({ perStudent: e.target.value === 'u' })} style={small}
                 title="Enak list za vse (črta za ime) ali za vsakega učenca svoj list (ime, QR koda, skener)">
                 <option value="x">Enak list za vse</option>
@@ -697,8 +689,9 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
                   {(['A', 'B'] as const).map(v => <button key={v} onClick={() => setAbView(v)} style={{ fontSize: '12px', fontWeight: 600, padding: '3px 9px', border: 'none', cursor: 'pointer', background: abView === v ? 'var(--forest)' : 'transparent', color: abView === v ? '#fff' : 'var(--forest)' }}>{v}</button>)}
                 </span>
               )}
-              {chk(prefs.noHead, v => setPrefs({ noHead: v }), 'Brez glave', 'Ne natisne vrstice z razredom, naslovom, datumom in imenom')}
-              {chk(prefs.noFrame, v => setPrefs({ noFrame: v }), 'Brez okvirja z odgovori', 'Ne natisne okvirja s krogci in QR kodo — lista ni mogoče skenirati')}
+              {chk(!prefs.noHead, v => setPrefs({ noHead: !v }), 'Glava', 'Vrstica z razredom, naslovom, datumom in imenom')}
+              {chk(!prefs.noFrame, v => setPrefs({ noFrame: !v }), 'Okvir z odgovori', 'Okvir s krogci in QR kodo — brez njega lista ni mogoče skenirati')}
+              {chk(!draft.sheet?.hidePoints, v => { const d = draftRef.current; if (d) update({ ...d, sheet: { ...d.sheet, hidePoints: !v || undefined } }); }, 'Točke ob nalogah', 'Okvirčki za točke ob nalogah; brez njih dobijo naloge več prostora')}
               {chk(prefs.withSolutions, v => setPrefs({ withSolutions: v }), 'Stran z rešitvami', 'Na koncu natisa stran s pravilnimi odgovori in rešitvami (za učitelja)')}
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }} title="Velikost pisave nalog na listu (velja tudi za tisk)">
                 <button onClick={() => setFont(fs - 0.5)} disabled={fs <= 7} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px' }}>A−</button>

@@ -17,7 +17,11 @@ import { htmlToPlain } from '@/lib/tasks/toQuiz';
  */
 
 const FONT = 'Arial';
-const SIZE = 22;                                   // 11 pt (v pol-točkah)
+const SIZE = 22;                                   // 11 pt (v pol-točkah) pri privzeti velikosti lista (10 pt)
+/** Faktor velikosti pisave: velikost lista (pt) / privzeta (10 pt); nastavi se ob začetku izvoza. */
+let K = 1;
+const setScale = (fontSize?: number) => { K = fontSize && fontSize > 0 ? fontSize / 10 : 1; };
+const sz = (halfPt: number) => Math.round(halfPt * K);
 const PAGE_TEXT_MM = 180;                          // A4, robovi 15 mm
 const mmTw = (v: number) => Math.round(v * 56.7);  // mm → twips
 const mmPx = (v: number) => (v * 96) / 25.4;       // mm → px (96 dpi; docx meri slike v px)
@@ -27,7 +31,7 @@ type Img = { data: Uint8Array; type: 'png' | 'jpg' | 'gif'; w: number; h: number
 type Block = Paragraph | Table;
 
 const run = (text: string, s: Style = {}, size = SIZE) => new TextRun({
-  text, font: FONT, size, bold: s.bold, italics: s.italics, underline: s.underline ? {} : undefined, subScript: s.sub, superScript: s.sup,
+  text, font: FONT, size: sz(size), bold: s.bold, italics: s.italics, underline: s.underline ? {} : undefined, subScript: s.sub, superScript: s.sup,
 });
 
 /* ---------- slike ---------- */
@@ -207,7 +211,7 @@ function choiceBlocks(c: SheetItem<PrintItem>, imgs: Map<string, Img>, width = P
     blocks.push(new Paragraph({
       indent: { left: mmTw(6) }, spacing: { after: 60 },
       tabStops: c.options.map((_, i) => ({ type: TabStopType.LEFT, position: mmTw(6 + ((width - 6) / c.options.length) * i) })).slice(1),
-      children: c.options.flatMap((x, i) => [...(i ? [new TextRun({ text: '\t', font: FONT, size: SIZE })] : []), run(`${x.letter}) `, { bold: true }), ...optRuns(x.text)]),
+      children: c.options.flatMap((x, i) => [...(i ? [new TextRun({ text: '\t', font: FONT, size: sz(SIZE) })] : []), run(`${x.letter}) `, { bold: true }), ...optRuns(x.text)]),
     }));
   } else {
     for (const x of c.options) blocks.push(new Paragraph({ indent: { left: mmTw(6) }, spacing: { after: 40 }, children: [run(`${x.letter}) `, { bold: true }), ...optRuns(x.text)] }));
@@ -233,7 +237,7 @@ function inlineRuns(html: string): ParagraphChild[] {
 
 /** Kviz → .docx (vrstni red in številke kot na listu A4: izbirne najprej; vedno s stranjo rešitev). */
 export function buildQuizDocx(quiz: Quiz, tasksById?: Map<string, Task>): Promise<Blob> {
-  return buildSheetDocx({ title: quiz.title || 'Kviz', items: itemsFromQuiz(quiz, tasksById), choiceFirst: true, hidePoints: !!quiz.sheet?.hidePoints, solutions: true });
+  return buildSheetDocx({ title: quiz.title || 'Kviz', items: itemsFromQuiz(quiz, tasksById), choiceFirst: true, hidePoints: !!quiz.sheet?.hidePoints, solutions: true, fontSize: quiz.sheet?.fontSize });
 }
 
 /** Izbrane naloge iz baze → .docx (vrstni red kot pri tisku; `solutions`: stran z rešitvami na koncu). */
@@ -247,7 +251,8 @@ function renumber(list: SheetItem<PrintItem>[], items: PrintItem[]): SheetItem<P
   return [...list].sort((a, b) => (pos.get(a.item.id) ?? 0) - (pos.get(b.item.id) ?? 0)).map((c, i) => ({ ...c, n: i + 1 }));
 }
 
-async function buildSheetDocx(o: { title: string; items: PrintItem[]; choiceFirst: boolean; hidePoints: boolean; solutions: boolean }): Promise<Blob> {
+async function buildSheetDocx(o: { title: string; items: PrintItem[]; choiceFirst: boolean; hidePoints: boolean; solutions: boolean; fontSize?: number }): Promise<Blob> {
+  setScale(o.fontSize);
   const { items, hidePoints } = o;
   const quiz = { title: o.title };
   const layout = layoutSheet(items, null, { questions: false, options: false });
@@ -297,7 +302,7 @@ async function buildSheetDocx(o: { title: string; items: PrintItem[]; choiceFirs
   }
 
   const doc = new Document({
-    styles: { default: { document: { run: { font: FONT, size: SIZE } } } },
+    styles: { default: { document: { run: { font: FONT, size: sz(SIZE) } } } },
     sections: [{ properties: { page: { margin: { top: mmTw(15), bottom: mmTw(15), left: mmTw(15), right: mmTw(15) } } }, children: body }],
   });
   return Packer.toBlob(doc);
@@ -344,9 +349,10 @@ export interface DocxSheet { name: string | null; qr: string | null; layout: She
  * (slika v točni velikosti) ter nalogami; na koncu po želji rešitve (po verzijah). Besedilo ostane urejljivo.
  */
 export async function buildPrintDocx(o: {
-  title: string; className?: string; sheets: DocxSheet[]; noHead?: boolean; noFrame?: boolean;
+  title: string; className?: string; sheets: DocxSheet[]; noHead?: boolean; noFrame?: boolean; fontSize?: number;
   solutions?: { layout: SheetLayout; variant?: string }[] | null;
 }): Promise<Blob> {
+  setScale(o.fontSize);
   const items = o.sheets[0] ? [...o.sheets[0].layout.choice, ...o.sheets[0].layout.free].map(c => c.item) : [];
   const imgs = new Map<string, Img>();
   const srcs = new Set(items.flatMap(i => [...imgSrcs(i.html), ...(i.solution ? imgSrcs(i.solution) : [])]));
@@ -416,7 +422,7 @@ export async function buildPrintDocx(o: {
   }
 
   const doc = new Document({
-    styles: { default: { document: { run: { font: FONT, size: SIZE } } } },
+    styles: { default: { document: { run: { font: FONT, size: sz(SIZE) } } } },
     sections: [{ properties: { page: { margin: { top: mmTw(10), bottom: mmTw(10), left: mmTw(15), right: mmTw(15) } } }, children: body }],
   });
   return Packer.toBlob(doc);
