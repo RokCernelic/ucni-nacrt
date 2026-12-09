@@ -121,8 +121,8 @@ export function PrintPanel({ items, itemsB, title, quizId, cls, students, classP
     }));
   };
 
-  /** odgovori prostih nalog verzije B (za stran z rezultatom učenca) */
-  const altB = (list: PrintItem[]) => (bMap ? Object.fromEntries(list.flatMap(i => { const b = bMap.get(i.id); return b && b !== i && !i.choice && b.answerText ? [[i.id, b.answerText]] : []; })) : undefined);
+  /** naloge verzije B za sejo (stran z rezultatom učenca) */
+  const itemsBFor = (list: PrintItem[]) => (bMap ? list.map(i => bMap.get(i.id) ?? i) : undefined);
 
   /** Vrstni red vprašanj za dva testa na list: številke po vrsti v bralnem redu, pri mešanju vprašanj drugačen za vsakega učenca. */
   const halvesOrder = (plan: HalvesPlan, forItems: PrintItem[], key: string | null, withQr: boolean): string[] => {
@@ -202,7 +202,7 @@ export function PrintPanel({ items, itemsB, title, quizId, cls, students, classP
         const orders = exact ? Object.fromEntries(students.map((st, i) => [st.id, halvesOrder(exact!, printItems, qShuffle ? seedOf(salt, st.id, i) : null, true)])) : undefined;
         const variants = ab ? Object.fromEntries(students.map((st, i) => [st.id, variantOf(i)])) : undefined;
         // seja za skeniranje (odgovori gredo v skupno statistiko kvizov)
-        const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt, orders, variants, altB: altB(printItems) });
+        const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt, orders, variants, itemsB: itemsBFor(printItems) });
         list = await buildSheets(printItems, session.id, session.paper!.salt, undefined, orders);
         setPrinted({ sessionId: session.id, scanQr: await QRCode.toDataURL(`${window.location.origin}/kvizi/skener`, { margin: 1, width: 220 }) });
       } else {
@@ -213,7 +213,7 @@ export function PrintPanel({ items, itemsB, title, quizId, cls, students, classP
           const k = (v: string) => `${SHARED_SHEET}${v.toLowerCase()}`;
           const session = await createPaperSession({ title, quizId, classId: cls.id, className: cls.name, students, items: printItems, shuffleQuestions: qShuffle, shuffleOptions: shuffleO, salt,
             orders: orders ? Object.fromEntries(Object.entries(orders).map(([v, o]) => [k(v), o])) : undefined,
-            variants: Object.fromEntries(sharedKeys.map(v => [k(v), v])), altB: altB(printItems) });
+            variants: Object.fromEntries(sharedKeys.map(v => [k(v), v])), itemsB: itemsBFor(printItems) });
           list = await buildSheets(printItems, session.id, salt, undefined, orders);
           setPrinted({ sessionId: session.id, scanQr: await QRCode.toDataURL(`${window.location.origin}/kvizi/skener`, { margin: 1, width: 220 }) });
         } else {

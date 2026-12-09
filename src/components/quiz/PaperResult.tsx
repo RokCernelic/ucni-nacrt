@@ -9,6 +9,7 @@ import type { PaperInfo } from '@/lib/quiz/paperSession';
 import { withManualQuestions } from '@/lib/quiz/sessionApi';
 import type { Question, McQuestion } from '@/lib/quiz/types';
 import { promptText } from '@/lib/tasks/toQuiz';
+import { Rich } from '@/components/tasks/ui';
 
 type Result =
   | { status: 'not_found' }
@@ -57,14 +58,26 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
   const took = Object.keys(answers).length > 0;
   const freeCount = lay.free.filter(c => !manualQs.some(q => q.id === c.item.id)).length;
   const cls = res.classAnswers ?? [];
+  /** verzija B z drugimi nalogami: besedilo in rešitev naloge, kot jo je imel učenec */
+  const isB = paper.variants?.[studentId] === 'B';
+  const textOf = (id: string) => (isB ? paper.textB?.[id] : undefined);
+  const solOf = (id: string) => { const tb = textOf(id); return tb ? tb.solution : paper.sols?.[id]; };
+  const solBox = (html: string) => (
+    <div style={{ marginTop: '8px', padding: '8px 12px', borderRadius: 'var(--r-sm)', background: '#f3f8f1', border: '1px solid #cfe3c9', fontSize: '14px' }}>
+      <b style={{ color: 'var(--green-ok)', display: 'block', marginBottom: '4px' }}>Rešitev</b>
+      <Rich html={html} />
+    </div>
+  );
   /** rešitve prostih nalog (številske: pravilna vrednost; odprte: vzorčni odgovor, če ga je učitelj zapisal) */
   const freeSols = lay.free.flatMap(c => {
     const q = byId.get(c.item.id);
     if (!q) return [];
-    const alt = paper.variants?.[studentId] === 'B' ? paper.altB?.[c.item.id] : undefined;
-    const sol = alt ? alt : q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
+    const tb = textOf(c.item.id);
+    const alt = tb ? tb.answer ?? '' : isB ? paper.altB?.[c.item.id] : undefined;
+    const sol = alt != null ? alt : q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
       : q.kind === 'open' ? (q.answer ?? '').trim() : '';
-    return sol ? [{ n: c.n, q, sol }] : [];
+    const how = solOf(c.item.id);
+    return sol || how ? [{ n: c.n, q, sol, how, prompt: tb?.prompt }] : [];
   });
   const classAvg = cls.length ? ceilPct(cls.reduce((t, a) => t + scoreAnswers(quiz, a).percent, 0) / cls.length) : null;
   const label: React.CSSProperties = { fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)', margin: '0 0 12px' };
@@ -148,14 +161,14 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
             return (
               <li key={c.n}>
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'baseline' }}>
-                  <div style={{ flex: 1, fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{c.n}.</b> {promptText(q)}</div>
+                  <div style={{ flex: 1, fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{c.n}.</b> {textOf(q.id)?.prompt ?? promptText(q)}</div>
                   {okPct !== null && <b style={{ fontSize: '13px', color: gradeColor(okPct), whiteSpace: 'nowrap' }}>{okPct} % pravilno</b>}
                 </div>
-                {q.image && (/* eslint-disable-next-line @next/next/no-img-element */
+                {q.image && !textOf(q.id) && (/* eslint-disable-next-line @next/next/no-img-element */
                   <img src={q.image} alt="" style={{ maxWidth: '100%', maxHeight: '220px', marginTop: '6px', borderRadius: 'var(--r-sm)' }} />)}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px' }}>
                   {c.options.map(o => {
-                    const text = q.options.find(x => x.id === o.id)?.text ?? '';
+                    const text = (textOf(q.id)?.options ?? q.options).find(x => x.id === o.id)?.text ?? '';
                     const isRight = choiceIds(q.correct).includes(o.id), isMine = choiceIds(v).includes(o.id);
                     const n = cls.filter(a => choiceIds(a[q.id]).includes(o.id)).length;
                     const share = answered.length ? (n / answered.length) * 100 : 0;
@@ -174,6 +187,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
                   })}
                   {!v && took && <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Nisi odgovoril.</span>}
                 </div>
+                {solOf(q.id) && solBox(solOf(q.id)!)}
               </li>
             );
           })}
@@ -183,16 +197,17 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
 
       {freeSols.length > 0 && (
         <div style={{ ...box, marginTop: '14px' }}>
-          <h2 style={label}>Rešitve ostalih nalog</h2>
+          <h2 style={label}>Rešitve ostalih nalog (vrstni red tvojega lista)</h2>
           <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {freeSols.map(({ n, q, sol }) => (
+            {freeSols.map(({ n, q, sol, how, prompt }) => (
               <li key={n}>
-                <div style={{ fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{n}.</b> {promptText(q)}</div>
-                {q.image && (/* eslint-disable-next-line @next/next/no-img-element */
+                <div style={{ fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap' }}><b>{n}.</b> {prompt ?? promptText(q)}</div>
+                {q.image && !prompt && (/* eslint-disable-next-line @next/next/no-img-element */
                   <img src={q.image} alt="" style={{ maxWidth: '100%', maxHeight: '220px', marginTop: '6px', borderRadius: 'var(--r-sm)' }} />)}
-                <div style={{ marginTop: '6px', padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--green-ok)', fontSize: '14px', whiteSpace: 'pre-wrap' }}>
-                  <b style={{ color: 'var(--green-ok)' }}>Rešitev:</b> {sol}
-                </div>
+                {sol && <div style={{ marginTop: '6px', padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--green-ok)', fontSize: '14px', whiteSpace: 'pre-wrap' }}>
+                  <b style={{ color: 'var(--green-ok)' }}>Odgovor:</b> {sol}
+                </div>}
+                {how && solBox(how)}
               </li>
             ))}
           </ol>

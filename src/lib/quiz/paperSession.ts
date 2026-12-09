@@ -17,12 +17,34 @@ export interface PaperInfo {
   orders?: Record<string, string[]>;
   /** verziji A / B: id učenca → verzija (seme mešanja je skupno verziji, ne učencu) */
   variants?: Record<string, string>;
-  /** verzija B z drugimi nalogami: id vprašanja → pravilni odgovor naloge B (proste naloge; za stran z rezultatom) */
+  /** verzija B z drugimi nalogami: id vprašanja → pravilni odgovor naloge B (starejše seje) */
   altB?: Record<string, string>;
+  /** rešitve nalog (postopek, HTML) za stran z rezultatom učenca: id vprašanja → rešitev */
+  sols?: Record<string, string>;
+  /** verzija B z drugimi nalogami: besedilo, možnosti, odgovor in rešitev naloge B (za stran z rezultatom) */
+  textB?: Record<string, PaperText>;
   /** vse postavke v izvirnem vrstnem redu (brez besedila) */
   items: (LayoutItem & { correct: string[]; points: number })[];
 }
+/** Besedilo naloge za stran z rezultatom (verzija B). */
+export interface PaperText { prompt: string; options?: { id: string; text: string }[]; answer?: string; solution?: string }
 export type PaperSession = QuizSession & { paper: PaperInfo | null };
+
+const sols = (items: PrintItem[]) => {
+  const o = Object.fromEntries(items.flatMap(i => (i.solution ? [[i.id, i.solution]] : [])));
+  return Object.keys(o).length ? o : undefined;
+};
+const textB = (items: PrintItem[], itemsB?: PrintItem[]) => {
+  if (!itemsB) return undefined;
+  const a = new Map(items.map(i => [i.id, i]));
+  const o: Record<string, PaperText> = {};
+  for (const b of itemsB) {
+    const x = a.get(b.id);
+    if (!x || x.html === b.html) continue;
+    o[b.id] = { prompt: b.prompt, ...(b.choice ? { options: b.options.map(p => ({ id: p.id, text: p.text })) } : {}), ...(b.answerText ? { answer: b.answerText } : {}), ...(b.solution ? { solution: b.solution } : {}) };
+  }
+  return Object.keys(o).length ? o : undefined;
+};
 
 const code = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 
@@ -39,7 +61,8 @@ export async function createPaperSession(opts: {
   orders?: Record<string, string[]>;
   /** verziji A / B: id učenca → 'A' | 'B' (vsi z isto verzijo imajo enak list) */
   variants?: Record<string, string>;
-  altB?: Record<string, string>;
+  /** naloge verzije B (isti id-ji kot `items`) */
+  itemsB?: PrintItem[];
 }): Promise<PaperSession> {
   const sb = getSupabaseBrowserClient();
   const salt = opts.salt ?? Math.random().toString(36).slice(2, 10);
@@ -50,7 +73,7 @@ export async function createPaperSession(opts: {
   const scanned = new Set(questions.map(q => q.id));
   for (const i of opts.items) if (!scanned.has(i.id) && i.points > 0) questions.push({ id: i.id, kind: 'open', manual: true, prompt: i.prompt, points: i.points });
   const paper: PaperInfo = {
-    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}), ...(opts.altB && Object.keys(opts.altB).length ? { altB: opts.altB } : {}),
+    salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}), ...(sols(opts.items) ? { sols: sols(opts.items) } : {}), ...(textB(opts.items, opts.itemsB) ? { textB: textB(opts.items, opts.itemsB) } : {}),
     items: opts.items.map(i => ({ id: i.id, choice: i.choice, multi: i.multi, options: i.options.map(o => ({ id: o.id, text: '', ...(o.keepPlace ? { keepPlace: true } : {}) })), noShuffle: i.noShuffle, correct: i.correct, points: i.points })),
   };
   const { data, error } = await sb.from('quiz_sessions').insert({
