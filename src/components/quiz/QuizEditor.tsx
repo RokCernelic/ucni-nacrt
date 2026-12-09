@@ -725,6 +725,7 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
                 <label title="Okvirčki za točke ob nalogah; brez njih dobijo naloge več prostora" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
                   <input type="checkbox" checked={!draft.sheet?.hidePoints} onChange={e => setHidePoints(!e.target.checked)} />Točke ob nalogah
                 </label>
+                {chk(prefs.showGaps, v => setPrefs({ showGaps: v }), 'Ločilne črte', 'Črtkane črte na vrhu nalog (z vlečenjem spremeniš razmik) so stalno vidne; sicer se pokažejo, ko greš z miško čeznje. Ne natisnejo se.')}
                 {chk(prefs.withSolutions, v => setPrefs({ withSolutions: v }), 'Stran z rešitvami', 'Na koncu natisa stran s pravilnimi odgovori in rešitvami (za učitelja)')}
               </div>
             </div>

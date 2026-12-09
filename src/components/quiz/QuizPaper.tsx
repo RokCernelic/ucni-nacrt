@@ -129,7 +129,7 @@ export default function QuizPaper({ quiz, tasksById, activeId, onOpen, onMove, o
     const gap = it.gapAfter ?? DEFAULT_GAP[g];
     const space = it.space;
     const isActive = activeId === it.id;
-    const handleBottom = free ? `-${gap / 2}mm` : `-${gap}mm`;
+    const handleBottom = `-${gap}mm`; // ločilna črta na vrhu naslednje naloge
     // prazen prostor do naslednje strani (višina, ne rob — robovi bi se zlili)
     const spacer = free && !inRow && push[it.id] ? <li key={`${it.id}-pg`} aria-hidden style={{ height: `${push[it.id]}mm` }} /> : null;
     const Tag = inRow ? 'div' : 'li';

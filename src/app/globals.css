@@ -372,6 +372,7 @@ html.printing-questions .print-questions.ldn, .ldn.ldn-measure { font-size: 9pt;
 .pqz-ed-tools button.del { color: #c0392b; }
 .pqz-ed-hgap { position: absolute; left: -2mm; right: -2mm; height: 10px; transform: translateY(50%); cursor: row-resize; z-index: 2; }
 .pqz-ed-hgap::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px dashed transparent; }
+.pqz-showgaps .pqz-ed-hgap::after { border-top-color: #b4c3d6; }
 .pqz-ed-hgap:hover::after, .pqz-ed-hgap.is-drag::after { border-top-color: #6f9bd1; }
 .pqz-ed-vgap { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); min-width: 8px; cursor: col-resize; z-index: 2; }
 .pqz-ed-vgap::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1.5px dashed transparent; }

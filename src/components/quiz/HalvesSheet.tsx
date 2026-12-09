@@ -287,7 +287,7 @@ function HalfGapHandle({ c, edit }: { c: SheetItem; edit: HalvesEdit }) {
   const free = !c.item.choice;
   const gap = c.item.gapHalf ?? HALF_GAP;
   return (
-    <span className={`pqz-ed-hgap${label ? ' is-drag' : ''}`} style={{ bottom: free ? `-${gap / 2}mm` : `-${gap}mm` }}
+    <span className={`pqz-ed-hgap${label ? ' is-drag' : ''}`} style={{ bottom: `-${gap}mm` }}
       title={free ? 'Povleci: prostor za odgovor · dvoklik: privzeto' : 'Povleci: razmik do naslednje naloge · dvoklik: privzeto'}
       onClick={e => e.stopPropagation()}
       onDoubleClick={e => { e.stopPropagation(); edit.onSpacing!(c.item.id, free ? 'space' : 'gap', null); if (free) edit.onSpacing!(c.item.id, 'gap', null); }}
