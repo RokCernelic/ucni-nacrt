@@ -503,6 +503,8 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
     const d = draftRef.current;
     if (d) update({ ...d, sheet: { ...d.sheet, hidePoints: hide || undefined } });
   };
+  const openNewTask = () => { flush(); setActive('__new'); };
+  const openBank = () => { flush(); setPicking(true); };
   const setColGap = (mm: number | null) => {
     const d = draftRef.current;
     if (d) update({ ...d, sheet: { ...d.sheet, colGap: mm ?? undefined } });
@@ -665,6 +667,9 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
                   <button onClick={() => setFont(fs + 0.5)} disabled={fs >= 16} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px', fontSize: '14px' }}>A+</button>
                 </span>
                 <span style={{ flex: 1 }} />
+                <button style={btn(true)} onClick={openNewTask} title="Odpre urejevalnik naloge (kot v bazi nalog); naloga se shrani v bazo in doda v kviz">+ Nova naloga</button>
+                <button style={{ ...btn(), borderColor: 'var(--forest)', fontWeight: 600 }} onClick={openBank}
+                  title="Odpre bazo nalog: obkljukaš eno ali več nalog in jih dodaš v kviz">+ Iz baze nalog</button>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
                   <PrintPanel compact items={printItems} title={draft.title} quizId={draft.id} colGap={draft.sheet?.colGap} fontSize={draft.sheet?.fontSize}
                     halvesFixed={view === 'halves'} cls={classes.find(c => c.id === printClassId)} students={printStudents} onCancel={() => {}} />
@@ -710,22 +715,18 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
         {error && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: '#c0392b', margin: '0 0 14px' }}>{error}</p>}
         {scoringNote && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: '#8a5a00', background: '#fdf6e3', border: '1px solid #ecd9a8', borderRadius: 'var(--r-sm)', padding: '8px 12px', margin: '0 0 14px' }}>{scoringNote}</p>}
 
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', padding: '14px', border: '1px dashed var(--hairline)', borderRadius: 'var(--r-md)', alignItems: 'center' }}>
+        {view === 'list' && <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', padding: '14px', border: '1px dashed var(--hairline)', borderRadius: 'var(--r-md)', alignItems: 'center' }}>
           <span style={{ ...label, marginRight: '4px' }}>Dodaj vprašanje</span>
-          {view !== 'list' ? (
-            <button style={btn(true)} onClick={() => { flush(); setActive('__new'); }} title="Odpre urejevalnik naloge (kot v bazi nalog); naloga se shrani v bazo in doda v kviz">+ Nova naloga</button>
-          ) : (
             <>
               <button style={btn(true)} onClick={() => addQuestion(newMcQuestion())}>+ ABCD</button>
               <button style={btn()} onClick={() => addQuestion(newTrueFalseQuestion())}>+ Da / ne</button>
               <button style={btn()} onClick={() => addQuestion(newNumericQuestion())}>+ Kratek odgovor (število)</button>
               <button style={btn()} onClick={() => addQuestion(newOpenQuestion())}>+ Odprto</button>
             </>
-          )}
           <button style={{ ...btn(), borderColor: 'var(--forest)', fontWeight: 600 }} onClick={() => { flush(); setPicking(true); }}
             title="Odpre bazo nalog: obkljukaš eno ali več nalog in jih dodaš v kviz">+ Iz baze nalog</button>
           <span style={{ flex: 1 }} />
-        </div>
+        </div>}
 
 
         {view === 'a4' && (
