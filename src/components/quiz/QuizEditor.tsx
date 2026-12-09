@@ -3,7 +3,8 @@
 import { offerUndo } from '@/lib/undoStore';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
-import { openQuestionHtml, itemsFromQuiz } from '@/lib/quiz/printSheet';
+import { openQuestionHtml, itemsFromQuiz, layoutSheet, hasSolutionText } from '@/lib/quiz/printSheet';
+import SolutionsPage from './SolutionsPage';
 import QuizPaper from '@/components/quiz/QuizPaper';
 import DecimalInput from '@/components/DecimalInput';
 import QuizHalvesPreview from '@/components/quiz/QuizHalvesPreview';
@@ -19,7 +20,7 @@ import { questionsLabel, pointsLabel, formatNumber, dateTimeLabel } from '@/lib/
 import type { Quiz, Question, McQuestion, NumericQuestion, QuizFolder, ImgLayout } from '@/lib/quiz/types';
 import StartSessionDialog from '@/components/quiz/StartSessionDialog';
 import { PrintPanel } from '@/components/quiz/PrintQuizDialog';
-import { usePrintPrefs, sheetPreview, clampFont, DEFAULT_FONT } from '@/lib/quiz/printPrefs';
+import { usePrintPrefs, sheetPreview, clampFont, fontVar, DEFAULT_FONT } from '@/lib/quiz/printPrefs';
 import { useMasterClasses } from '@/hooks/useMasterClasses';
 import { useRoster } from '@/hooks/useRoster';
 import { sortByLastName } from '@/lib/names';
@@ -646,46 +647,55 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
           );
           const fs = draft.sheet?.fontSize ?? DEFAULT_FONT;
           const needClass = prefs.perStudent || (prefs.scanShared && !prefs.noFrame);
+          const canShuffleQ = prefs.perStudent || prefs.ab;
           const small: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '12px', padding: '4px 8px', borderRadius: 'var(--r-sm)', border: '1px solid var(--hairline)', background: 'var(--canvas)', color: 'var(--ink)' };
+          const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px' };
           return (
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', margin: '-4px 0 14px', padding: '10px 12px', border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', background: 'var(--surface)', fontFamily: 'var(--font-sans)' }}>
-              <b style={{ fontSize: '12px', color: 'var(--forest)' }}>Nastavitve lista</b>
-              <select value={prefs.perStudent ? 'u' : 'x'} onChange={e => setPrefs({ perStudent: e.target.value === 'u' })} style={small}
-                title="Enak list za vse (črta za ime) ali za vsakega učenca svoj list (ime, QR koda, skener)">
-                <option value="x">Enak list za vse</option>
-                <option value="u">Za vsakega učenca svoj test</option>
-              </select>
-              {needClass && (
-                <select value={printClassId} onChange={e => { setPickedClass(e.target.value); try { localStorage.setItem('kviz-tisk-razred', e.target.value); } catch { /* ignore */ } }} style={small}
-                  title={prefs.perStudent ? 'Razred: za vsakega učenca se natisne svoj list' : 'Razred, iz katerega izbereš učenca pri skeniranju'}>
-                  {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.school ? ` · ${c.school}` : ''}</option>)}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', margin: '-4px 0 14px', padding: '10px 12px', border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', background: 'var(--surface)', fontFamily: 'var(--font-sans)' }}>
+              <div style={row}>
+                <b style={{ fontSize: '12px', color: 'var(--forest)' }}>Nastavitve lista</b>
+                <select value={prefs.perStudent ? 'u' : 'x'} onChange={e => setPrefs({ perStudent: e.target.value === 'u' })} style={small}
+                  title="Enak list za vse (črta za ime) ali za vsakega učenca svoj list (ime, QR koda, skener)">
+                  <option value="x">Enak list za vse</option>
+                  <option value="u">Za vsakega učenca svoj test</option>
                 </select>
-              )}
-              {needClass && <span style={{ fontSize: '12px', color: printStudents.length ? 'var(--muted)' : '#b7791f' }}>{printStudents.length ? `${printStudents.length} učencev` : 'razred nima učencev'}</span>}
-              {!prefs.perStudent && chk(prefs.scanShared && !prefs.noFrame, v => setPrefs({ scanShared: v }), 'Omogoči skeniranje', 'Na list se doda QR koda; pri skeniranju izbereš, kateri učenec je pisal ta list', prefs.noFrame)}
-              {chk(prefs.shuffleQ && (prefs.perStudent || prefs.ab), v => setPrefs({ shuffleQ: v }), 'Premešaj vprašanja', prefs.perStudent || prefs.ab ? 'Vrstni red vprašanj se premeša (po učencih oz. po verzijah A / B). Predogled kaže en primer.' : 'Pri enakem listu za vse se vprašanja ne mešajo (le pri listih po učencih ali verzijah A / B)', !(prefs.perStudent || prefs.ab))}
-              {chk(prefs.shuffleO, v => setPrefs({ shuffleO: v }), 'Premešaj odgovore', 'Vrstni red možnosti pri izbirnih nalogah (ne pri da / ne). Predogled kaže en primer.')}
-              {chk(prefs.ab, v => setPrefs({ ab: v }), 'Verziji A in B', 'Dva različno premešana testa; oznaka verzije je ob naslovu')}
-              {prefs.ab && (
-                <span style={{ display: 'inline-flex', border: '1px solid var(--hairline)', borderRadius: 'var(--r-sm)', overflow: 'hidden' }} title="Katero verzijo prikaže predogled">
-                  {(['A', 'B'] as const).map(v => <button key={v} onClick={() => setAbView(v)} style={{ fontSize: '12px', fontWeight: 600, padding: '3px 9px', border: 'none', cursor: 'pointer', background: abView === v ? 'var(--forest)' : 'transparent', color: abView === v ? '#fff' : 'var(--forest)' }}>{v}</button>)}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', opacity: needClass ? 1 : 0.5 }}>
+                  <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Razred</span>
+                  <select value={printClassId} disabled={!needClass} onChange={e => { setPickedClass(e.target.value); try { localStorage.setItem('kviz-tisk-razred', e.target.value); } catch { /* ignore */ } }}
+                    style={{ ...small, cursor: needClass ? 'pointer' : 'default' }}
+                    title={!needClass ? 'Razred izbereš, ko je vklopljeno skeniranje ali list za vsakega učenca' : prefs.perStudent ? 'Razred: za vsakega učenca se natisne svoj list' : 'Razred, iz katerega izbereš učenca pri skeniranju'}>
+                    {classes.length === 0 && <option value="">— ni razredov —</option>}
+                    {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.school ? ` · ${c.school}` : ''}</option>)}
+                  </select>
+                  <span style={{ fontSize: '12px', minWidth: '96px', color: needClass && !printStudents.length ? '#b7791f' : 'var(--muted)' }}>{printStudents.length ? `${printStudents.length} učencev` : 'razred nima učencev'}</span>
                 </span>
-              )}
-              {chk(!prefs.noHead, v => setPrefs({ noHead: !v }), 'Glava', 'Vrstica z razredom, naslovom, datumom in imenom')}
-              {chk(!prefs.noFrame, v => setPrefs({ noFrame: !v }), 'Okvir z odgovori', 'Okvir s krogci in QR kodo — brez njega lista ni mogoče skenirati')}
-              <label title="Okvirčki za točke ob nalogah; brez njih dobijo naloge več prostora" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                <input type="checkbox" checked={!draft.sheet?.hidePoints} onChange={e => setHidePoints(!e.target.checked)} />Točke ob nalogah
-              </label>
-              {chk(prefs.withSolutions, v => setPrefs({ withSolutions: v }), 'Stran z rešitvami', 'Na koncu natisa stran s pravilnimi odgovori in rešitvami (za učitelja)')}
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }} title="Velikost pisave nalog na listu (velja tudi za tisk)">
-                <button onClick={() => setFont(fs - 0.5)} disabled={fs <= 7} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px' }}>A−</button>
-                <span style={{ fontSize: '12px', minWidth: '38px', textAlign: 'center', color: 'var(--ink)' }}>{String(fs).replace('.', ',')} pt</span>
-                <button onClick={() => setFont(fs + 0.5)} disabled={fs >= 16} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px', fontSize: '14px' }}>A+</button>
-              </span>
-              <span style={{ flex: 1 }} />
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
-                <PrintPanel compact items={printItems} title={draft.title} quizId={draft.id} colGap={draft.sheet?.colGap} fontSize={draft.sheet?.fontSize}
-                  halvesFixed={view === 'halves'} cls={classes.find(c => c.id === printClassId)} students={printStudents} onCancel={() => {}} />
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }} title="Velikost pisave nalog na listu (velja tudi za tisk in Word)">
+                  <button onClick={() => setFont(fs - 0.5)} disabled={fs <= 7} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px' }}>A−</button>
+                  <span style={{ fontSize: '12px', minWidth: '38px', textAlign: 'center', color: 'var(--ink)' }}>{String(fs).replace('.', ',')} pt</span>
+                  <button onClick={() => setFont(fs + 0.5)} disabled={fs >= 16} style={{ ...small, cursor: 'pointer', fontWeight: 600, padding: '3px 8px', fontSize: '14px' }}>A+</button>
+                </span>
+                <span style={{ flex: 1 }} />
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
+                  <PrintPanel compact items={printItems} title={draft.title} quizId={draft.id} colGap={draft.sheet?.colGap} fontSize={draft.sheet?.fontSize}
+                    halvesFixed={view === 'halves'} cls={classes.find(c => c.id === printClassId)} students={printStudents} onCancel={() => {}} />
+                </div>
+              </div>
+              <div style={row}>
+                {chk(prefs.perStudent ? !prefs.noFrame : prefs.scanShared && !prefs.noFrame, v => setPrefs({ scanShared: v }), 'Omogoči skeniranje',
+                  prefs.noFrame ? 'Brez okvirja z odgovori lista ni mogoče skenirati' : prefs.perStudent ? 'Listi za vsakega učenca imajo vedno QR kodo za skeniranje' : 'Na list se doda QR koda; pri skeniranju izbereš, kateri učenec je pisal ta list',
+                  prefs.perStudent || prefs.noFrame)}
+                {chk(prefs.shuffleQ && canShuffleQ, v => setPrefs({ shuffleQ: v }), 'Premešaj vprašanja', canShuffleQ ? 'Vrstni red vprašanj se premeša (po učencih oz. po verzijah A / B). Predogled kaže en primer.' : 'Pri enakem listu za vse se vprašanja ne mešajo (le pri listih po učencih ali verzijah A / B)', !canShuffleQ)}
+                {chk(prefs.shuffleO, v => setPrefs({ shuffleO: v }), 'Premešaj odgovore', 'Vrstni red možnosti pri izbirnih nalogah (ne pri da / ne). Predogled kaže en primer.')}
+                {chk(prefs.ab, v => setPrefs({ ab: v }), 'Verziji A in B', 'Dva različno premešana testa; oznaka verzije je ob naslovu')}
+                <span style={{ display: 'inline-flex', border: '1px solid var(--hairline)', borderRadius: 'var(--r-sm)', overflow: 'hidden', opacity: prefs.ab ? 1 : 0.45 }} title={prefs.ab ? 'Katero verzijo prikaže predogled' : 'Vklopi »Verziji A in B«'}>
+                  {(['A', 'B'] as const).map(v => <button key={v} disabled={!prefs.ab} onClick={() => setAbView(v)} style={{ fontSize: '12px', fontWeight: 600, padding: '3px 9px', border: 'none', cursor: prefs.ab ? 'pointer' : 'default', background: prefs.ab && abView === v ? 'var(--forest)' : 'transparent', color: prefs.ab && abView === v ? '#fff' : 'var(--forest)' }}>{v}</button>)}
+                </span>
+                {chk(!prefs.noHead, v => setPrefs({ noHead: !v }), 'Glava', 'Vrstica z razredom, naslovom, datumom in imenom')}
+                {chk(!prefs.noFrame, v => setPrefs({ noFrame: !v }), 'Okvir z odgovori', 'Okvir s krogci in QR kodo — brez njega lista ni mogoče skenirati')}
+                <label title="Okvirčki za točke ob nalogah; brez njih dobijo naloge več prostora" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                  <input type="checkbox" checked={!draft.sheet?.hidePoints} onChange={e => setHidePoints(!e.target.checked)} />Točke ob nalogah
+                </label>
+                {chk(prefs.withSolutions, v => setPrefs({ withSolutions: v }), 'Stran z rešitvami', 'Na koncu natisa stran s pravilnimi odgovori in rešitvami (za učitelja)')}
               </div>
             </div>
           );
@@ -727,6 +737,17 @@ export default function QuizEditor({ quizId }: { quizId: string }) {
         )}
         {view === 'halves' && <QuizHalvesPreview quiz={draft} tasksById={taskById} activeId={drawerOpen ? active : null} onOpen={id => { flush(); setActive(id); }}
           onSpacing={(id, kind, mm) => setSpacing(id, kind === 'gap' ? 'gapHalf' : 'space', mm)} onImg={setImg} onHalf={setHalf} preview={sheetPreview(prefs, draft.sheet?.fontSize, abView)} />}
+        {view !== 'list' && prefs.withSolutions && printItems.some(hasSolutionText) && (() => {
+          const pv = sheetPreview(prefs, draft.sheet?.fontSize, abView);
+          const layout = prefs.ab ? layoutSheet(printItems, pv.seed, { questions: pv.questions, options: pv.options }) : undefined;
+          return (
+            <div style={{ overflowX: 'auto', margin: '16px -32px 0', padding: '4px 0 8px' }}>
+              <div className="pqz-preview" style={{ width: 'fit-content', margin: '0 auto', ...fontVar(draft.sheet?.fontSize) }}>
+                <SolutionsPage items={printItems} title={draft.title} layout={layout} variant={prefs.ab ? abView : undefined} />
+              </div>
+            </div>
+          );
+        })()}
         {view === 'list' && <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {draft.questions.map((q, i) => {
             const dup = () => setQuestions([...draft.questions.slice(0, i + 1), cloneQuestion(q), ...draft.questions.slice(i + 1)]);
