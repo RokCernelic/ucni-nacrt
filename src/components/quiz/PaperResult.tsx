@@ -5,7 +5,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { paperLayout } from '@/lib/quiz/printSheet';
 import { scoreAnswers, isCorrect, choiceIds, manualPoints } from '@/lib/quiz/scoring';
 import { formatNumber, gradeColor, dateTimeLabel, ceilPct } from '@/lib/quiz/format';
-import type { PaperInfo } from '@/lib/quiz/paperSession';
+import { backfillPaperSols, type PaperInfo } from '@/lib/quiz/paperSession';
 import { withManualQuestions } from '@/lib/quiz/sessionApi';
 import type { Question, McQuestion } from '@/lib/quiz/types';
 import { promptText } from '@/lib/tasks/toQuiz';
@@ -30,6 +30,13 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
     getSupabaseBrowserClient().rpc('quiz_paper_result', { p_session: sessionId, p_student: studentId })
       .then(({ data, error: e }: { data: unknown; error: { message: string } | null }) => { if (e) setError(e.message); else setRes(data as Result); });
   }, [sessionId, studentId]);
+
+  // starejše seje brez shranjenih rešitev: učitelj (prijavljen) jih ob ogledu doda iz baze nalog — nato jih vidijo vsi učenci
+  const needSols = res?.status === 'ended' && !res.paper.sols;
+  useEffect(() => {
+    if (!needSols) return;
+    void backfillPaperSols(sessionId).then(sols => { if (sols) setRes(r => (r && r.status === 'ended' ? { ...r, paper: { ...r.paper, sols } } : r)); });
+  }, [needSols, sessionId]);
 
   const page: React.CSSProperties = { minHeight: '100vh', background: 'var(--surface, #f4f2ee)', fontFamily: 'var(--font-sans)', padding: '20px 14px 40px' };
   const box: React.CSSProperties = { maxWidth: '760px', margin: '0 auto', background: 'var(--canvas)', border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', padding: '18px 18px 20px' };

@@ -160,3 +160,29 @@ export async function isPaperOpen(sessionId: string): Promise<boolean> {
   if (error) throw new Error(error.message);
   return data?.status === 'open';
 }
+
+/**
+ * Rešitve za seje, natisnjene pred shranjevanjem rešitev v sejo: učitelj (prijavljen, v svojem brskalniku s kvizi)
+ * jih ob odprtju strani z rezultatom doda iz baze nalog — nato jih vidijo vsi učenci. Vrne rešitve ali null.
+ */
+export async function backfillPaperSols(sessionId: string): Promise<Record<string, string> | null> {
+  try {
+    const sb = getSupabaseBrowserClient();
+    const { data } = await sb.from('quiz_sessions').select('quiz_id, paper').eq('id', sessionId).maybeSingle();
+    const row = data as { quiz_id: string | null; paper: PaperInfo | null } | null;
+    if (!row?.paper || row.paper.sols || !row.quiz_id) return null;
+    const quizzes = JSON.parse(localStorage.getItem('ucni-nacrt-quizzes') ?? '[]') as { id: string; questions: Question[] }[];
+    const quiz = quizzes.find(q => q.id === row.quiz_id);
+    if (!quiz) return null;
+    const taskOf = new Map(quiz.questions.flatMap(q => (q.taskId ? [[q.id, q.taskId] as const] : [])));
+    const ids = [...new Set(row.paper.items.flatMap(i => (taskOf.has(i.id) ? [taskOf.get(i.id)!] : [])))];
+    if (!ids.length) return null;
+    const { data: tasks } = await sb.from('tasks').select('id, solution').in('id', ids);
+    const solBy = new Map(((tasks ?? []) as { id: string; solution: string | null }[]).map(t => [t.id, t.solution]));
+    const filled = (h?: string | null) => !!h && (h.includes('<img') || h.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() !== '');
+    const sols = Object.fromEntries(row.paper.items.flatMap(i => { const s = solBy.get(taskOf.get(i.id) ?? ''); return filled(s) ? [[i.id, s!]] : []; }));
+    if (!Object.keys(sols).length) return null;
+    const { error } = await sb.from('quiz_sessions').update({ paper: { ...row.paper, sols } }).eq('id', sessionId);
+    return error ? null : sols;
+  } catch { return null; }
+}
