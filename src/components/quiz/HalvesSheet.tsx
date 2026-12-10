@@ -21,7 +21,7 @@ import { fontVar } from '@/lib/quiz/printPrefs';
  */
 
 const HALF_H = 148.5;                   // mm: polovica A4
-const PAD_T = 8, PAD_B = 7, SAFETY = 2; // mm: odmik v polovici + rezerva
+const PAD_T = 7, PAD_B = 3, SAFETY = 2; // mm: rob papirja 7, črta za rezanje 3 (zgornja polovica; spodnja obratno) + rezerva
 const INNER = HALF_H - PAD_T - PAD_B - SAFETY;
 const PX_MM = 25.4 / 96;
 const COL_W = 85;                       // mm: širina enega stolpca ((178 − 8) / 2)
