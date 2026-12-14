@@ -176,7 +176,7 @@ function inline(n: Node, ctx: Ctx): string {
       const name = `img/slika-${ctx.nextImage()}.${imgExt(src)}`;
       ctx.images.push({ name, url: src });
       // slika v paru (povezovanje) je v celici tabele, kjer okolje center ne deluje
-      if (/^par(-h)?$/.test(el.getAttribute('alt') ?? '')) return `\\includegraphics[width=2.2cm,height=2.2cm,keepaspectratio]{${name}}`;
+      if (/^(par(-h)?|label)$/.test(el.getAttribute('alt') ?? '')) return `\\includegraphics[width=2.2cm,height=2.2cm,keepaspectratio]{${name}}`;
       return `\\slika{${name}}`;
     }
     default: return kids();
@@ -191,6 +191,13 @@ function listEnv(el: Element, ctx: Ctx): string {
 }
 
 function tableEnv(el: Element, ctx: Ctx): string {
+  if (el.getAttribute('class') === 'lbl') { // poimenuj: slike / besede, pod njimi črte
+    const trs = Array.from(el.querySelectorAll('tr'));
+    const n = Math.max(1, ...trs.map(r => r.children.length));
+    const lines = trs.map((tr, i) => Array.from(tr.children).map(c => (i % 2 === 0 ? Array.from(c.childNodes).filter(x => (x as Element).localName !== 'br').map(x => inline(x, ctx)).join(' ').trim()
+      : c.localName === 'th' ? '' : `${Array.from(c.childNodes).map(x => inline(x, ctx)).join('').trim()} \\rule{${(13 / n).toFixed(1)}cm}{0.4pt}`)).join(' & ') + (i % 2 === 0 ? ' \\\\[4mm]' : ' \\\\[3mm]'));
+    return `\\begin{center}\n\\begin{tabular}{${'c'.repeat(n)}}\n${lines.join('\n')}\n\\end{tabular}\n\\end{center}`;
+  }
   const rows = Array.from(el.querySelectorAll('tr')).map(tr => Array.from(tr.children).map(c => Array.from(c.childNodes).map(x => inline(x, ctx)).join('').trim()));
   const cols = Math.max(1, ...rows.map(r => r.length));
   const body = rows.map(r => `${[...r, ...Array(cols - r.length).fill('')].join(' & ')} \\\\ \\hline`).join('\n');

@@ -9,6 +9,9 @@
  * desni označen s črkami (A, B, C …) v premešanem (a stalnem) vrstnem redu; učenec ob številko vpiše črko.
  * Pojem je lahko tudi slika (`img` levo, `matchImg` desno), z besedilom ali brez. Postavitev: navpično (dva stolpca)
  * ali vodoravno (dve vrstici, vmes vrstica za črke) — `dir: 'h'` pri parih.
+ *
+ * Poimenuj (label): slike ali besedne zveze v mreži, pod vsako oštevilčena črta za odgovor. `options`: `text` / `img` = kar je
+ * nad črto, `match` = pravilen odgovor. Vrstni red se na listu lahko premeša (»Premešaj odgovore«; lib/quiz/printSheet.ts).
  */
 import type { TaskOption } from './types';
 
@@ -31,7 +34,7 @@ const hasR = (o: TaskOption) => !!(o.match?.trim() || o.matchImg);
 export const isPair = (o: TaskOption) => hasL(o) && hasR(o);
 export const matchHorizontal = (options: TaskOption[] | null) => !!options?.some(o => o.dir === 'h');
 /** Ali je v nalogi slika (v besedilu ali v parih za povezovanje)? */
-export const taskHasImage = (t: T) => /<img\b/i.test(t.body) || (t.answer_kind === 'match' && !!t.options?.some(o => o.img || o.matchImg));
+export const taskHasImage = (t: T) => /<img\b/i.test(t.body) || ((t.answer_kind === 'match' || t.answer_kind === 'label') && !!t.options?.some(o => o.img || o.matchImg));
 
 /** Pari za povezovanje (z obema stranema) in desni stolpec (s črkami, premešan, a vedno enako). */
 export function matchColumns(options: TaskOption[] | null) {
@@ -70,6 +73,29 @@ function matchTable(options: TaskOption[] | null, solved: boolean, plainOnly: bo
   return html + '</tbody></table>';
 }
 
+/** Polje naloge »poimenuj«: besedna zveza in/ali slika nad črto, `answer` = pravilen odgovor. */
+export interface LabelCell { id: string; text: string; img?: string; answer: string }
+export const labelCells = (options: TaskOption[] | null): LabelCell[] =>
+  (options ?? []).filter(hasL).map(o => ({ id: o.id, text: o.text.trim(), ...(o.img ? { img: o.img } : {}), answer: o.match?.trim() ?? '' }));
+/** Rešitev: »1. srce, 2. pljuča« (številke črt na listu). */
+export const labelAnswers = (answers: string[]) => answers.map((a, i) => `${i + 1}. ${a || '—'}`).join(', ');
+
+/** Mreža polj: vrstica s slikami / besedami in pod njo vrstica s črtami (slog: globals.css, table.lbl; Word in LaTeX posebej). */
+export function labelTable(cells: LabelCell[], solved = false, plainOnly = false): string {
+  if (!cells.length) return '';
+  if (plainOnly) return cells.map((c, i) => `<p>${cell(`${i + 1}.`, c, true)}: __________</p>`).join('');
+  const n = cells.length, cols = n <= 4 ? n : n <= 6 ? 3 : 4;
+  let html = '<table class="lbl"><tbody>';
+  for (let r = 0; r < n; r += cols) {
+    const row = Array.from({ length: cols }, (_, k) => ({ c: cells[r + k] as LabelCell | undefined, i: r + k + 1 }));
+    html += `<tr>${row.map(({ c }) => `<td>${c ? [c.img ? `<img src="${esc(c.img).replace(/"/g, '&quot;')}" alt="label">` : '', esc(c.text)].filter(Boolean).join('<br>') : ''}</td>`).join('')}</tr>`
+      + `<tr>${row.map(({ c, i }) => (c ? `<td>${i}. ${solved ? `<b>${esc(c.answer)}</b>` : ''}</td>` : '<th></th>')).join('')}</tr>`;
+  }
+  return html + '</tbody></table>';
+}
+/** Besedilo naloge brez mreže polj (mreža se na listu zapiše znova v premešanem vrstnem redu). */
+export const stripLabelTable = (html: string) => html.replace(/<table class="lbl">[\s\S]*?<\/table>/g, '');
+
 /**
  * HTML naloge za prikaz: pri vstavljanju besed črte namesto manjkajočih besed (`solved`: besede krepko podčrtane),
  * pri povezovanju besedilo + tabela parov (`solved`: vpisane pravilne črke). Ostale oblike: besedilo, kot je.
@@ -78,6 +104,7 @@ function matchTable(options: TaskOption[] | null, solved: boolean, plainOnly: bo
 export function taskHtml(t: T, solved = false, plainOnly = false): string {
   if (t.answer_kind === 'gap') return t.body.replace(GAP_RE, (_, w: string) => (solved ? `<b><u>${w}</u></b>` : blank(w)));
   if (t.answer_kind === 'match') return t.body + matchTable(t.options, solved, plainOnly);
+  if (t.answer_kind === 'label') return t.body + labelTable(labelCells(t.options), solved, plainOnly);
   return t.body;
 }
 
@@ -85,6 +112,7 @@ export function taskHtml(t: T, solved = false, plainOnly = false): string {
 export function autoAnswerText(t: T): string | null {
   if (t.answer_kind === 'gap') { const w = gapWords(t.body); return w.length ? w.join('; ') : null; }
   if (t.answer_kind === 'match') { const { left } = matchColumns(t.options); return left.length ? left.map(l => `${l.n} – ${l.letter}`).join(', ') : null; }
+  if (t.answer_kind === 'label') { const c = labelCells(t.options); return c.some(x => x.answer) ? labelAnswers(c.map(x => x.answer)) : null; }
   return null;
 }
 

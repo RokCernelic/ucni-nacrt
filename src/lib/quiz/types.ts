@@ -1,3 +1,5 @@
+import type { LabelCell } from '@/lib/tasks/display';
+
 /** Kvizi — podatkovni model (glej docs/KVIZI.md). */
 
 export type QuestionKind = 'mc' | 'numeric' | 'open';
@@ -59,6 +61,8 @@ export interface OpenQuestion extends QuestionBase {
   kind: 'open';
   /** obogateno besedilo (formule, slike) za tisk */
   html?: string;
+  /** naloga »poimenuj«: polja (slika / besedna zveza in pravilen odgovor); vrstni red se na listu lahko premeša */
+  label?: LabelCell[];
   /** vzorčni odgovor / rešitev za učitelja (učenci ga ne vidijo) */
   answer?: string;
   /** prostor za odgovor na natisnjenem listu (mm) */

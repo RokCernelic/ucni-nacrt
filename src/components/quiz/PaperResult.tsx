@@ -1,5 +1,6 @@
 'use client';
 
+import { labelAnswers } from '@/lib/tasks/display';
 import { useEffect, useState } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { paperLayout } from '@/lib/quiz/printSheet';
@@ -82,7 +83,9 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
     if (!q) return [];
     const tb = textOf(c.item.id);
     const alt = tb ? tb.answer ?? '' : isB ? paper.altB?.[c.item.id] : undefined;
-    const sol = alt != null ? alt : q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
+    // »poimenuj«: odgovori v vrstnem redu polj na učenčevem listu
+    const named = c.item.label ? c.options.map(o => (tb?.options?.find(x => x.id === o.id) ?? o).text) : null;
+    const sol = named ? (named.some(Boolean) ? labelAnswers(named) : '') : alt != null ? alt : q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
       : q.kind === 'open' ? paper.ans?.[c.item.id] || (q.answer ?? '').trim() : '';
     return sol ? [{ n: c.n, q, sol, prompt: tb?.prompt }] : [];
   });

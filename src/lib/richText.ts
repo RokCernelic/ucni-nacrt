@@ -67,6 +67,7 @@ export function sanitizeRichHtml(input: string): SanitizeResult {
         else if (/font-weight:\s*(bold|[6-9]00)/.test(style)) target = document.createElement('b');
         else if (/font-style:\s*italic/.test(style)) target = document.createElement('i');
       }
+      if (tag === 'table' && el.getAttribute('class') === 'lbl') target.setAttribute('class', 'lbl'); // mreža naloge »poimenuj«
       if (tag === 'td' || tag === 'th') {
         for (const a of ['colspan', 'rowspan']) { const v = el.getAttribute(a); if (v && /^\d+$/.test(v)) target.setAttribute(a, v); }
       }

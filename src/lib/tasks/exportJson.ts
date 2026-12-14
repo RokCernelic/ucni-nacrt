@@ -106,7 +106,7 @@ export function downloadTasksJson(tasks: Task[]) {
 export interface JsonItem { draft: TaskDraft; srcId: string; srcParent: string | null; remove?: boolean }
 export interface JsonParse { items: JsonItem[]; errors: string[]; warnings: string[] }
 
-const KINDS = new Set<string>(['mc', 'multi', 'tf', 'numeric', 'short', 'open', 'gap', 'match']);
+const KINDS = new Set<string>(['mc', 'multi', 'tf', 'numeric', 'short', 'open', 'gap', 'match', 'label']);
 const TASK_KINDS = new Set<string>(['racunska', 'besedilna', 'graficna', 'skica', 'eksperimentalna', 'povezovanje']);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);

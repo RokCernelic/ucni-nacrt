@@ -1,5 +1,6 @@
 import { emptyTask, type Task, type TaskDraft, type AnswerKind } from './types';
 import { tasksToQuestions, promptText } from './toQuiz';
+import { stripLabelTable } from './display';
 import type { Question } from '@/lib/quiz/types';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -29,6 +30,10 @@ export function questionToDraft(q: Question, opts: { base?: Task; parentId?: str
   if (q.kind === 'numeric') {
     return emptyTask({ ...common, answer_kind: 'numeric', correct: q.correct, tolerance: q.tolerance || null, unit: q.unit ?? null,
       answer: base?.answer ?? null, solution: base?.solution ?? null });
+  }
+  if (q.label) {
+    return emptyTask({ ...common, body: stripLabelTable(body), answer_kind: 'label', solution: base?.solution ?? null,
+      options: q.label.map(c => ({ id: c.id, text: c.text, match: c.answer, ...(c.img ? { img: c.img } : {}) })) });
   }
   return emptyTask({ ...common, answer_kind: base && (base.answer_kind === 'short' || base.answer_kind === 'open') ? base.answer_kind : 'open',
     answer: q.answer ? `<p>${plainHtml(q.answer)}</p>` : null, solution: null });

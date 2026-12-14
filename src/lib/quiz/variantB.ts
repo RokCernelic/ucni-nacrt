@@ -45,6 +45,13 @@ function toItem(c: Task, q: Question, quiz: Quiz, a: PrintItem): PrintItem | nul
   const b = itemsFromQuiz({ ...quiz, questions: [nq] }, new Map([[c.id, c]]))[0];
   if (!b || b.choice !== a.choice) return null;
   const keep = { id: a.id, points: a.points, space: a.space };
+  if (!!a.label !== !!b.label) return null;
+  if (a.label && a.cells && b.cells) {
+    // »poimenuj«: polja B prevzamejo id-je polj A, da je mešanje (in stran z rezultatom) enako
+    if (a.cells.length !== b.cells.length) return null;
+    const cells = b.cells.map((x, i) => ({ ...x, id: a.cells![i].id }));
+    return { ...b, ...keep, cells, options: cells.map(x => ({ id: x.id, text: x.answer })) };
+  }
   if (!a.choice) return { ...b, ...keep };
   if (!!a.multi !== !!b.multi || !!a.noShuffle !== !!b.noShuffle || a.options.length !== b.options.length || a.correct.length !== b.correct.length || !b.correct.length) return null;
   const right = b.options.filter(o => b.correct.includes(o.id));

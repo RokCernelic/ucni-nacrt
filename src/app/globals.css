@@ -134,6 +134,15 @@ html { scroll-behavior: smooth; }
 .rich-content td img[alt="par-h"] { max-width: 100%; max-height: 28mm; vertical-align: middle; margin: 1mm 0; }
 /* vodoravno s slikami: enako široki stolpci čez celo nalogo, da tabela ne gleda čez rob */
 .rich-content table:has(img[alt="par-h"]) { width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
+/* naloga »poimenuj« (lib/tasks/display.ts): slike / besede v mreži, pod vsako črta za odgovor */
+.rich-content table.lbl { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4mm 0; margin: 1mm 0 2mm; overflow-wrap: anywhere; }
+.rich-content table.lbl td { border: 0; padding: 1mm 0; text-align: center; vertical-align: bottom; }
+.rich-content table.lbl th { border: 0; }
+.rich-content table.lbl tr:nth-child(even) td { height: 9mm; padding: 0 0 .5mm; text-align: left; border-bottom: .3mm solid #444; }
+.rich-content table.lbl tr:nth-child(odd):not(:first-child) td { padding-top: 4mm; }
+/* vrstice s slikami so enako visoke v vsakem vrstnem redu, da mešanje ne spremeni višine naloge */
+.rich-content table.lbl:has(img) tr:nth-child(odd) td { height: 32mm; }
+.rich-content td img[alt="label"] { max-width: 100%; max-height: 28mm; display: block; margin: 0 auto; }
 .rich-field table, .rich-content table { border-collapse: collapse; margin: 4px 0; }
 .rich-field td, .rich-field th, .rich-content td, .rich-content th { border: 1px solid var(--hairline); padding: 3px 6px; }
 .rich-field p, .rich-content p { margin: 0 0 4px; }

@@ -56,9 +56,12 @@ export async function saveTask(draft: TaskDraft): Promise<Task> {
   if (error && (error.code === '23503' || error.message.includes('tasks_parent_id_fkey')) && row.parent_id) {
     ({ data, error } = await run({ ...row, parent_id: null }));
   }
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(saveError(error.message));
   return data as Task;
 }
+
+/** Baza še ne pozna nove oblike naloge (manjka migracija) → razumljivo sporočilo. */
+const saveError = (m: string) => (m.includes('tasks_answer_kind_check') ? 'Baza še ne pozna te oblike naloge. V Supabase (SQL Editor) zaženi migracijo 20261214120000_naloge_poimenuj.sql.' : m);
 
 export async function insertTasks(drafts: TaskDraft[]): Promise<Task[]> {
   const rows = await Promise.all(drafts.map(async d => ({
@@ -69,7 +72,7 @@ export async function insertTasks(drafts: TaskDraft[]): Promise<Task[]> {
     options: await uploadOptionImages(d.options),
   })));
   const { data, error } = await getSupabaseBrowserClient().from('tasks').insert(rows).select();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(saveError(error.message));
   return (data ?? []) as Task[];
 }
 
@@ -89,7 +92,7 @@ export async function deleteTasks(ids: string[]): Promise<void> {
 export async function restoreTasksRaw(tasks: Task[]): Promise<Task[]> {
   const rows = tasks.map(({ id, created_at, updated_at, ...rest }) => ({ id, created_at, updated_at, ...rest }));
   const { data, error } = await getSupabaseBrowserClient().from('tasks').insert(rows).select();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(saveError(error.message));
   return (data ?? []) as Task[];
 }
 

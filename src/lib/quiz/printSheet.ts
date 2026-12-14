@@ -2,7 +2,7 @@ import type { Task } from '@/lib/tasks/types';
 import type { Quiz, ImgLayout } from './types';
 import { questionMatchesTask } from '@/lib/tasks/fromQuestion';
 import { stripDuplicateChoices } from '@/lib/tasks/choices';
-import { taskHtml, autoAnswerText } from '@/lib/tasks/display';
+import { taskHtml, autoAnswerText, labelCells, labelAnswers, labelTable, stripLabelTable, type LabelCell } from '@/lib/tasks/display';
 import { promptText } from '@/lib/tasks/toQuiz';
 
 /** Vprašanje na tiskanem kvizu: izbirno (krogci A–F na vrhu) ali prosto (račun / zapis odgovora). */
@@ -19,6 +19,10 @@ export interface PrintItem {
   options: { id: string; text: string; keepPlace?: boolean }[];
   /** vrstnega reda možnosti se ne meša (drži / ne drži) */
   noShuffle?: boolean;
+  /** naloga »poimenuj«: `options` so polja (besedilo = pravilen odgovor); vrstni red se meša z odgovori */
+  label?: boolean;
+  /** »poimenuj«: vsebina polj (slika / besedna zveza) v izvirnem vrstnem redu */
+  cells?: LabelCell[];
   /** id-ji pravilnih možnosti */
   correct: string[];
   points: number;
@@ -56,9 +60,10 @@ export function itemsFromTasks(tasks: Task[], toPlain: (html: string) => string)
     return {
       id: t.id, choice, multi: t.answer_kind === 'multi', html: taskHtml(t), prompt: toPlain(taskHtml(t, false, true)),
       options: choice ? t.options!.map(o => ({ id: o.id, text: o.text })) : [],
+      ...(t.answer_kind === 'label' ? labelFields(labelCells(t.options)) : {}),
       noShuffle: t.answer_kind === 'tf',
       correct, points: t.points > 0 ? t.points : 1,
-      space: t.answer_kind === 'numeric' ? 15 : t.answer_kind === 'short' ? 15 : 25,
+      space: t.answer_kind === 'label' ? 0 : t.answer_kind === 'numeric' ? 15 : t.answer_kind === 'short' ? 15 : 25,
       solution: hasText(t.solution ?? undefined) ? t.solution! : undefined,
       answerText: !choice ? autoAnswerText(t) ?? (t.answer_kind === 'numeric' && t.correct ? `${t.correct}${t.tolerance ? ` ± ${String(t.tolerance).replace('.', ',')}` : ''}${t.unit ? ` ${t.unit}` : ''}` : hasText(t.answer ?? undefined) ? toPlain(t.answer!) : undefined) : undefined,
     };
@@ -101,7 +106,7 @@ export function itemsFromQuiz(quiz: Quiz, tasksById?: Map<string, Task>): PrintI
       }
     }
     if (q.kind === 'mc') return { id: q.id, choice: true, ...(q.multi ? { multi: true } : {}), html, prompt: q.prompt, options: q.options.map(o => ({ id: o.id, text: o.text, ...(o.keepPlace ? { keepPlace: true } : {}) })), noShuffle: q.options.length === 2 && q.options[0].text === 'Drži' && q.options[1].text === 'Ne drži', correct: q.multi ? (q.correct ?? '').split(',').filter(Boolean) : q.correct ? [q.correct] : [], points: q.points, space: 0, solution, ...gap };
-    if (q.kind === 'open') return { id: q.id, choice: false, html: openQuestionHtml(q) || `<p>${plainHtml(q.prompt)}</p>${img}`, prompt: q.prompt, options: [], correct: [], points: q.points, space: clampSpace(q.space ?? 25), solution, answerText: q.answer?.trim() || undefined, ...gap };
+    if (q.kind === 'open') return { id: q.id, choice: false, html: openQuestionHtml(q) || `<p>${plainHtml(q.prompt)}</p>${img}`, prompt: q.prompt, options: [], correct: [], points: q.points, space: clampSpace(q.space ?? 25), solution, answerText: q.answer?.trim() || undefined, ...(q.label ? labelFields(q.label) : {}), ...gap };
     return { id: q.id, choice: false, html, prompt: q.prompt, options: [], correct: [], points: q.points, space: clampSpace(q.space ?? 15), solution, answerText: `${q.correct}${q.tolerance ? ` ± ${String(q.tolerance).replace('.', ',')}` : ''}${q.unit ? ` ${q.unit}` : ''}`, ...gap };
   });
 }
@@ -149,7 +154,7 @@ function shuffled<T>(arr: T[], rng: () => number): T[] {
 }
 
 /** Postavka za razpored: pri skeniranju zadošča brez besedila (id, izbirnost, možnosti). */
-export type LayoutItem = Pick<PrintItem, 'id' | 'choice' | 'multi' | 'options' | 'noShuffle'>;
+export type LayoutItem = Pick<PrintItem, 'id' | 'choice' | 'multi' | 'options' | 'noShuffle' | 'label'>;
 export interface SheetItem<T extends LayoutItem = PrintItem> { n: number; item: T; options: { letter: string; id: string; text: string }[] }
 export interface SheetLayout<T extends LayoutItem = PrintItem> { choice: SheetItem<T>[]; free: SheetItem<T>[] }
 
@@ -172,10 +177,30 @@ export function layoutSheet<T extends LayoutItem>(items: T[], seed: string | nul
   let n = 0;
   const wrap = (item: T): SheetItem<T> => ({
     n: ++n, item,
-    options: (oRng && item.choice && !item.noShuffle ? shuffleOptions(item.options, oRng) : item.options).map((o, i) => ({ letter: LETTERS[i], id: o.id, text: o.text })),
+    // »poimenuj« ima svoje seme, da ne vpliva na mešanje izbirnih nalog
+    options: (oRng && item.label ? shuffled(item.options, makeRng(`${seed}~${item.id}`)) : oRng && item.choice && !item.noShuffle ? shuffleOptions(item.options, oRng) : item.options).map((o, i) => ({ letter: LETTERS[i], id: o.id, text: o.text })),
   });
   return { choice: choice.map(wrap), free: free.map(wrap) };
 }
+
+/**
+ * Postavka, kot je na listu: pri »poimenuj« so polja, odgovori in nastavitve slik v vrstnem redu tega lista.
+ * `orig[i]` = zaporedna številka i-te prikazane slike v izvirnem besedilu naloge (za shranjevanje velikosti slik).
+ */
+export function shownItem(c: SheetItem): SheetItem & { orig?: number[] } {
+  const { cells, imgs } = c.item;
+  if (!c.item.label || !cells) return c;
+  const body = stripLabelTable(c.item.html);
+  const nBody = (body.match(/<img\b/gi) ?? []).length;
+  const withImg = cells.filter(x => x.img).map(x => x.id);
+  const ordered = c.options.flatMap(o => cells.filter(x => x.id === o.id));
+  const orig = [...Array.from({ length: nBody }, (_, i) => i), ...ordered.filter(x => x.img).map(x => nBody + withImg.indexOf(x.id))];
+  return { ...c, orig, item: { ...c.item, html: body + labelTable(ordered),
+    prompt: c.item.prompt.replace(/\n1\. [\s\S]*$/, ''), // brez seznama polj (izvirni vrstni red)
+    answerText: ordered.some(x => x.answer) ? labelAnswers(ordered.map(x => x.answer)) : undefined,
+    ...(imgs ? { imgs: orig.map(i => imgs[i] ?? null) } : {}) } };
+}
+const labelFields = (cells: LabelCell[]) => ({ label: true, cells, options: cells.map(x => ({ id: x.id, text: x.answer })) });
 
 /** Vsebina QR kode: verzija | seja (natisnjen kviz) | učenec. Brez osebnih podatkov. */
 /**

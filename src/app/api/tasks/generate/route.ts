@@ -23,7 +23,7 @@ const cleanHtml = (h: string) => h
   .replace(/javascript:/gi, '');
 
 const MODEL = 'claude-sonnet-5-5';
-const ANSWER_KINDS: AnswerKind[] = ['mc', 'multi', 'tf', 'numeric', 'open', 'gap', 'match']; // »short« (kratek odgovor) je zdaj odprt odgovor
+const ANSWER_KINDS: AnswerKind[] = ['mc', 'multi', 'tf', 'numeric', 'open', 'gap', 'match', 'label']; // »short« (kratek odgovor) je zdaj odprt odgovor
 const KIND_IDS: TaskKind[] = ['racunska', 'besedilna', 'graficna', 'skica', 'eksperimentalna', 'povezovanje'];
 
 /** Slog izbirnih nalog (ABCD, več možnosti, da / ne): kratko in jedrnato (tudi zaradi tiska več testov na list). */
@@ -37,7 +37,8 @@ const MC_STYLE = 'Pri IZBIRNIH nalogah (mc, multi, tf) naj bosta besedilo vpraš
 /** Vstavljanje besed in povezovanje: zapis, ki ga aplikacija potrebuje za shranjevanje. */
 const GAP_STYLE = 'VSTAVLJANJE BESED (answer_kind gap): vsako manjkajočo besedo ali besedno zvezo OBVEZNO zapiši v body v DVOJNIH OGLATIH OKLEPAJIH, npr. »Enota za silo je [[newton]].« — brez tega naloge ni mogoče shraniti. Ne piši črt (____) in ne izpusti besede; besede naštej še v gap_words. ' +
   'Pri dopolnjevanju obstoječe naloge, ki ima namesto besede črto ali piko, črto zamenjaj s [[pravilno besedo]]. ' +
-  'POVEZOVANJE (answer_kind match): pari v match_pairs (left = levi stolpec, right = desni); v body le navodilo, brez seznama pojmov. ';
+  'POVEZOVANJE (answer_kind match): pari v match_pairs (left = levi stolpec, right = desni); v body le navodilo, brez seznama pojmov. ' +
+  'POIMENUJ (answer_kind label): pod vsako besedno zvezo (ali sliko) je črta, kamor učenec zapiše odgovor; polja v match_pairs (left = besedna zveza nad črto, right = pravilen odgovor); v body le navodilo. ';
 
 const MATH_STYLE = 'ZAPIS ENAČB IN FORMUL (pomembno za berljivost): v besedilu naloge, rešitvi in kratkem odgovoru (to je HTML) zapiši vsako enačbo, formulo in račun z MathML (<math>…</math>), ne kot niz z / ali ^. ' +
   'Deljenje praviloma zapiši kot ULOMEK: <math><mfrac><mrow>števec</mrow><mrow>imenovalec</mrow></mfrac></math>; potence z <msup>, indekse z <msub>, korene z <msqrt>. ' +
@@ -79,7 +80,7 @@ const tool: Anthropic.Tool = {
       correct_index: { type: ['integer', 'null'], description: 'Indeks pravilne možnosti (mc: 0 = A …; tf: 0 = Drži, 1 = Ne drži).' },
       correct_indices: { type: 'array', items: { type: 'integer' }, description: 'Indeksi vseh pravilnih možnosti (samo za multi; 0 = A).' },
       gap_words: { type: 'array', items: { type: 'string' }, description: 'Samo za gap (vstavljanje besed): manjkajoče besede v vrstnem redu, enake kot v [[…]] v body.' },
-      match_pairs: { type: 'array', items: { type: 'object', properties: { left: { type: 'string' }, right: { type: 'string' } }, required: ['left', 'right'] }, description: 'Samo za match (povezovanje): pari pojmov levo ↔ desno; left = "" pomeni odvečen pojem le v desnem stolpcu.' },
+      match_pairs: { type: 'array', items: { type: 'object', properties: { left: { type: 'string' }, right: { type: 'string' } }, required: ['left', 'right'] }, description: 'Za match (povezovanje) in label (poimenuj: left = besedna zveza nad črto, right = pravilen odgovor): pari pojmov levo ↔ desno; left = "" pomeni odvečen pojem le v desnem stolpcu.' },
       correct_numeric: { type: ['string', 'null'], description: 'Pravilna številska vrednost (samo za numeric), npr. "42,5".' },
       unit: { type: ['string', 'null'] },
       tolerance: { type: ['number', 'null'], description: 'Dovoljen odmik za numeric (absolutni), sicer null.' },
@@ -128,7 +129,7 @@ export async function POST(request: Request) {
     t.standards.map(s => `  - ${s.id}${s.minimalni ? ' (minimalni)' : ''}: ${s.text}`).join('\n')).join('\n');
 
   const original = {
-    besedilo_html: src.body, vrsta_odgovora: src.answer_kind, moznosti: src.answer_kind === 'match' ? (src.options ?? []).map(o => ({ levo: o.text || (o.img ? '(slika)' : ''), desno: o.match || (o.matchImg ? '(slika)' : '') })) : (src.options ?? []).map(o => o.text),
+    besedilo_html: src.body, vrsta_odgovora: src.answer_kind, moznosti: src.answer_kind === 'match' || src.answer_kind === 'label' ? (src.options ?? []).map(o => ({ levo: o.text || (o.img ? '(slika)' : ''), desno: o.match || (o.matchImg ? '(slika)' : '') })) : (src.options ?? []).map(o => o.text),
     pravilno: src.correct, enota: src.unit, odgovor: src.answer, resitev_html: src.solution,
     tezavnost: src.difficulty, bloom: src.bloom, vrste: src.kinds, tocke: src.points, minute: src.minutes,
   };
@@ -171,7 +172,7 @@ export async function POST(request: Request) {
       correct = ci === 0 || ci === 1 ? options[ci].id : null;
     } else if (kind === 'numeric') {
       correct = typeof o.correct_numeric === 'string' ? o.correct_numeric : '';
-    } else if (kind === 'match') {
+    } else if (kind === 'match' || kind === 'label') {
       const pairs = Array.isArray(o.match_pairs) ? (o.match_pairs as { left?: unknown; right?: unknown }[]) : [];
       options = pairs.filter(p => p && typeof p.right === 'string' && p.right.trim()).map(p => ({ id: crypto.randomUUID(), text: typeof p.left === 'string' ? p.left : '', match: String(p.right), ...(matchHorizontal(src.options ?? null) ? { dir: 'h' as const } : {}) }));
     }
@@ -228,6 +229,10 @@ export async function POST(request: Request) {
       const fromAnswer = (draft.answer ?? '').replace(/<[^>]*>/g, ' ').split(/[;,\n]/).map(x => x.trim()).filter(Boolean);
       draft.body = ensureGapMarkers(draft.body, fromList.length ? fromList : fromAnswer);
       if (gapWords(draft.body).length) draft.answer = null;
+    }
+    // slik model ne more ustvariti: pri dopolnjevanju / različici ostanejo polja oz. pari izvirnika
+    if (mode !== 'similar' && (src.answer_kind === 'label' || src.answer_kind === 'match') && src.options?.some(x => x.img || x.matchImg)) {
+      draft.answer_kind = src.answer_kind; draft.options = src.options; draft.correct = null;
     }
     return Response.json({ draft, note: typeof o.note === 'string' ? o.note : '' });
   } catch (e) {

@@ -1,7 +1,7 @@
 'use client';
 
 import { Rich } from '@/components/tasks/ui';
-import { layoutSheet, hasSolutionText, type PrintItem, type SheetLayout } from '@/lib/quiz/printSheet';
+import { layoutSheet, shownItem, hasSolutionText, type PrintItem, type SheetLayout } from '@/lib/quiz/printSheet';
 import { todayLabel } from './QuizSheetParts';
 import OptText from '@/components/OptText';
 
@@ -27,7 +27,7 @@ export default function SolutionsPage({ items, title, halves, layout, variant }:
         <span className="pqz-meta">{todayLabel()}</span>
       </header>
       <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-        {all.map(c => {
+        {all.map(shownItem).map(c => {
           // izbirna (ABCD): samo vprašanje, odgovori in označen pravilni odgovor — brez pojasnil
           if (c.item.choice) {
             return (

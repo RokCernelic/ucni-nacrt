@@ -13,7 +13,7 @@ import { splitChoices, stripDuplicateChoices } from '@/lib/tasks/choices';
 import { topicsOf, topicInfo, topicLabel, chapterInfo, allCurricula } from '@/lib/tasks/topics';
 import { Chip, Rich, btn, tinyLabel, input } from './ui';
 import { downscaleImage } from '@/lib/quiz/image';
-import { gapWords, matchColumns, matchHorizontal, isPair, taskHtml } from '@/lib/tasks/display';
+import { gapWords, matchColumns, matchHorizontal, isPair, taskHtml, labelCells } from '@/lib/tasks/display';
 
 const uid = () => crypto.randomUUID();
 
@@ -27,6 +27,7 @@ function problemsOf(t: TaskDraft): string[] {
   }
   if (t.answer_kind === 'numeric' && parseNumber(t.correct ?? '') === null) p.push('vpiši pravilno številsko vrednost');
   if (t.answer_kind === 'gap' && !gapWords(t.body).length) p.push('manjkajočo besedo zapiši v dvojnih oglatih oklepajih, npr. [[newton]]');
+  if (t.answer_kind === 'label' && !labelCells(t.options).length) p.push('dodaj vsaj eno sliko ali besedno zvezo');
   if (t.answer_kind === 'match' && matchColumns(t.options).left.length < 2) p.push('vpiši vsaj 2 para za povezovanje');
   return p;
 }
@@ -40,7 +41,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-/** Polje para pri povezovanju: besedilo in/ali slika (gumb 🖼, lepljenje ali spuščanje slike v polje). */
+/** Polje para pri povezovanju oz. polje naloge »poimenuj«: besedilo in/ali slika (gumb 🖼, lepljenje ali spuščanje slike v polje). */
 function PairCell({ text, img, placeholder, onText, onImg }: {
   text: string; img?: string; placeholder: string; onText: (v: string) => void; onImg: (v: string | undefined) => void;
 }) {
@@ -59,8 +60,8 @@ function PairCell({ text, img, placeholder, onText, onImg }: {
       {img && (
         <span style={{ position: 'relative', flexShrink: 0, lineHeight: 0 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img} alt="Slika v paru" style={{ height: '44px', maxWidth: '80px', objectFit: 'contain', background: '#fff', border: '1px solid var(--hairline)', borderRadius: '4px' }} />
-          <button type="button" title="Odstrani sliko" aria-label="Odstrani sliko" onClick={() => { if (window.confirm('Odstranim sliko iz para?')) onImg(undefined); }}
+          <img src={img} alt="Vstavljena slika" style={{ height: '44px', maxWidth: '80px', objectFit: 'contain', background: '#fff', border: '1px solid var(--hairline)', borderRadius: '4px' }} />
+          <button type="button" title="Odstrani sliko" aria-label="Odstrani sliko" onClick={() => { if (window.confirm('Odstranim sliko?')) onImg(undefined); }}
             style={{ position: 'absolute', top: '-6px', right: '-6px', width: '18px', height: '18px', lineHeight: '14px', padding: 0, borderRadius: '50%', border: '1px solid var(--hairline)', background: '#fff', color: '#c0392b', cursor: 'pointer', fontSize: '12px' }}>×</button>
         </span>
       )}
@@ -105,6 +106,7 @@ export default function TaskEditor({ initial, fixedTopic, onSave, onCancel, save
 
   const setKind = (k: AnswerKind) => {
     if (k === 'match') up({ answer_kind: k, options: t.answer_kind === 'match' && t.options?.length ? t.options : [0, 1, 2].map(() => ({ id: uid(), text: '', match: '' })), correct: null });
+    else if (k === 'label') up({ answer_kind: k, options: t.answer_kind === 'label' && t.options?.length ? t.options : [0, 1, 2].map(() => ({ id: uid(), text: '', match: '' })), correct: null });
     else if (k === 'gap') up({ answer_kind: k, options: null, correct: null });
     else if (k === 'tf') up({ answer_kind: k, options: [{ id: uid(), text: 'Drži' }, { id: uid(), text: 'Ne drži' }], correct: null });
     else if (k === 'mc' || k === 'multi') {
@@ -173,7 +175,7 @@ export default function TaskEditor({ initial, fixedTopic, onSave, onCancel, save
         )}
       </Field>
 
-      <Field label={isChoice(t.answer_kind) ? 'Vprašanje (možnosti A–D so spodaj)' : t.answer_kind === 'gap' ? 'Besedilo — manjkajočo besedo ali besedno zvezo zapiši v [[dvojnih oglatih oklepajih]]' : t.answer_kind === 'match' ? 'Navodilo (npr. »Poveži pojem z ustrezno enoto.«) — pari so spodaj' : 'Besedilo naloge'}>
+      <Field label={isChoice(t.answer_kind) ? 'Vprašanje (možnosti A–D so spodaj)' : t.answer_kind === 'gap' ? 'Besedilo — manjkajočo besedo ali besedno zvezo zapiši v [[dvojnih oglatih oklepajih]]' : t.answer_kind === 'match' ? 'Navodilo (npr. »Poveži pojem z ustrezno enoto.«) — pari so spodaj' : t.answer_kind === 'label' ? 'Navodilo (npr. »Poimenuj orodja na slikah.«) — slike so spodaj' : 'Besedilo naloge'}>
         <RichField value={t.body} onChange={v => up({ body: v })} minHeight={isChoice(t.answer_kind) ? 40 : 70} allowImage onSubmit={() => void save()}
           placeholder="Besedilo naloge … (prilepi lahko iz Worda — enačbe, ulomki, x², √ ostanejo; sliko ali posnetek zaslona prilepiš kar sem)" />
       </Field>
@@ -244,6 +246,35 @@ export default function TaskEditor({ initial, fixedTopic, onSave, onCancel, save
               <div style={{ marginTop: '4px', overflowX: 'auto' }}>
                 <span style={tinyLabel}>Predogled (kot ga vidi učenec)</span>
                 <Rich html={taskHtml({ answer_kind: 'match', body: '', options: t.options })} style={{ fontSize: '13px' }} />
+              </div>
+            )}
+          </div>
+        </Field>
+      )}
+
+      {t.answer_kind === 'label' && (
+        <Field label="Polja — slika ali besedna zveza nad črto in pravilen odgovor">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+            {(t.options ?? []).map((o, i) => (
+              <div key={o.id} style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <span style={{ width: '22px', fontSize: '12px', fontWeight: 700, color: 'var(--muted)', textAlign: 'right' }}>{i + 1}.</span>
+                <PairCell text={o.text} img={o.img} placeholder="Slika 🖼 ali besedna zveza"
+                  onText={v => setPair(o.id, { text: v })} onImg={v => setPair(o.id, { img: v })} />
+                <span style={{ color: 'var(--muted)' }}>→</span>
+                <input value={o.match ?? ''} placeholder="Pravilen odgovor (na črti)" onChange={e => setPair(o.id, { match: e.target.value })} style={{ ...input, flex: 1, minWidth: 0 }} />
+                {t.options!.length > 1 && (
+                  <button type="button" title="Odstrani polje" onClick={() => { if ((!o.text.trim() && !o.img && !o.match?.trim()) || window.confirm('Odstranim polje?')) up({ options: t.options!.filter(x => x.id !== o.id) }); }} style={{ ...btn(), padding: '4px 8px', color: '#c0392b' }}>×</button>
+                )}
+              </div>
+            ))}
+            {(t.options?.length ?? 0) < 12 && (
+              <button type="button" onClick={() => up({ options: [...(t.options ?? []), { id: uid(), text: '', match: '' }] })} style={{ ...btn(), alignSelf: 'flex-start' }}>+ Polje</button>
+            )}
+            <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Sliko dodaš z gumbom 🖼 ali jo prilepiš v polje. Če je na listu vključeno »Premešaj odgovore«, se vrstni red slik premeša.</span>
+            {labelCells(t.options).length > 0 && (
+              <div style={{ marginTop: '4px' }}>
+                <span style={tinyLabel}>Predogled (kot ga vidi učenec)</span>
+                <Rich html={taskHtml({ answer_kind: 'label', body: '', options: t.options })} style={{ fontSize: '13px' }} />
               </div>
             )}
           </div>

@@ -1,13 +1,14 @@
 /** Baza nalog (supabase/migrations/20261006120000_naloge.sql). */
 
-/** gap = vstavljanje besed, match = povezovanje (src/lib/tasks/display.ts) */
-export type AnswerKind = 'mc' | 'multi' | 'tf' | 'numeric' | 'short' | 'open' | 'gap' | 'match';
+/** gap = vstavljanje besed, match = povezovanje, label = poimenuj (src/lib/tasks/display.ts) */
+export type AnswerKind = 'mc' | 'multi' | 'tf' | 'numeric' | 'short' | 'open' | 'gap' | 'match' | 'label';
 export type Difficulty = 1 | 2 | 3;
 export type BloomLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export type TaskKind = 'racunska' | 'besedilna' | 'graficna' | 'skica' | 'eksperimentalna' | 'povezovanje';
 export type TaskStatus = 'draft' | 'verified';
 
-/** možnost; pri povezovanju `text` = levi stolpec, `match` = pripadajoči pojem v desnem stolpcu */
+/** možnost; pri povezovanju `text` = levi stolpec, `match` = pripadajoči pojem v desnem stolpcu;
+ *  pri »poimenuj« `text` / `img` = besedna zveza / slika nad črto, `match` = pravilen odgovor na črti */
 export interface TaskOption {
   id: string; text: string; match?: string;
   /** povezovanje: slika ob (ali namesto) levega oz. desnega pojma (https ali data URL) */
@@ -93,6 +94,7 @@ export const ANSWER_KINDS: { id: AnswerKind; name: string; quiz: boolean }[] = [
   { id: 'open', name: 'odprt odgovor', quiz: false },
   { id: 'gap', name: 'vstavljanje besed', quiz: false },
   { id: 'match', name: 'povezovanje', quiz: false },
+  { id: 'label', name: 'poimenuj', quiz: false },
 ];
 
 /**
@@ -107,6 +109,7 @@ export const ANSWER_GROUPS: { id: AnswerKind; name: string; kinds: AnswerKind[];
   { id: 'open', name: 'odprt odgovor', kinds: ['open', 'short', 'numeric'], quiz: false, hint: 'Učenec odgovor zapiše sam (beseda, razlaga, izračun); če je odgovor število, se v kvizu točkuje samodejno' },
   { id: 'gap', name: 'vstavljanje besed', kinds: ['gap'], quiz: false, hint: 'V besedilu manjka ključna beseda ali besedna zveza, ki jo učenec vpiše' },
   { id: 'match', name: 'povezovanje', kinds: ['match'], quiz: false, hint: 'Dva stolpca: učenec poveže pojme iz levega s pojmi iz desnega stolpca' },
+  { id: 'label', name: 'poimenuj', kinds: ['label'], quiz: false, hint: 'Slike ali besedne zveze, pod vsako je črta, kamor učenec zapiše pravilen odgovor' },
 ];
 /** Skupina (oblika, kot jo vidi učitelj) za obliko odgovora v podatkih. */
 export const answerGroupOf = (k: AnswerKind): AnswerKind => (k === 'numeric' || k === 'short' ? 'open' : k);

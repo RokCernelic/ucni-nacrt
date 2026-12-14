@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Rich } from '@/components/tasks/ui';
 import type { ImgLayout } from '@/lib/quiz/types';
-import { frameGeometry, qrOnly, FRAME, type SheetLayout, type SheetItem } from '@/lib/quiz/printSheet';
+import { frameGeometry, shownItem, qrOnly, FRAME, type SheetLayout, type SheetItem } from '@/lib/quiz/printSheet';
 import OptText, { optPlain } from '@/components/OptText';
 
 /** En list za tisk: ime (ali prazna črta), QR (po učencih) in razpored vprašanj. */
@@ -69,9 +69,10 @@ function applyImgLayout(box: HTMLElement, imgs?: (ImgLayout | null)[]) {
  * Urejanje slik na listu (urejevalnik kviza): sliko primeš in premakneš; spodnji vogal jo poveča ali pomanjša
  * (razmerje ostane, s Shift je prosto), levi / desni rob spremeni le širino, spodnji rob le višino. Dvoklik = povečava za ogled (ImageZoom).
  */
-function useImgEditing(box: React.RefObject<HTMLDivElement | null>, imgs: (ImgLayout | null)[] | undefined, onImg?: (index: number, layout: ImgLayout | null) => void) {
+function useImgEditing(box: React.RefObject<HTMLDivElement | null>, imgs: (ImgLayout | null)[] | undefined, onImg?: (index: number, layout: ImgLayout | null) => void, orig?: number[]) {
   const imgsRef = useRef(imgs);
-  useEffect(() => { imgsRef.current = imgs; });
+  const origRef = useRef(orig); // »poimenuj«: slike na listu so lahko premešane
+  useEffect(() => { imgsRef.current = imgs; origRef.current = orig; });
   useEffect(() => {
     const el = box.current;
     if (!el || !onImg) return;
@@ -106,7 +107,7 @@ function useImgEditing(box: React.RefObject<HTMLDivElement | null>, imgs: (ImgLa
       // odmik slike se meri od vsebine bloka, v katerem je (odstavek, celica tabele …)
       const blockEl = (img.closest('p, li, td, th, div') ?? rich) as HTMLElement;
       const left0 = blockEl.getBoundingClientRect().left + (parseFloat(getComputedStyle(blockEl).paddingLeft) || 0) * pxPerMm * 25.4 / 96;
-      const fixedCell = img.getAttribute('alt') === 'par-h' ? img.closest('td') : null; // enako široki stolpci: slika ostane v svojem
+      const fixedCell = /^(par-h|label)$/.test(img.getAttribute('alt') ?? '') ? img.closest('td') : null; // enako široki stolpci: slika ostane v svojem
       const qr = el.getBoundingClientRect();
       const cur = imgsRef.current?.[index] ?? null;
       const start: ImgLayout = cur ?? { w: ir.width / pxPerMm, x: (ir.left - left0) / pxPerMm, y: 0 };
@@ -132,7 +133,7 @@ function useImgEditing(box: React.RefObject<HTMLDivElement | null>, imgs: (ImgLa
           else if (ev.shiftKey) L.h = Math.max(5, h0 + dy);
           else if (start.h) L.h = start.h * L.w / start.w; // že raztegnjena slika ohrani svoje razmerje
         }
-        onImg(index, { w: round(L.w), x: round(L.x), y: round(L.y), ...(mode === 'move' ? (start.h ? { h: start.h } : {}) : L.h ? { h: round(L.h) } : {}) });
+        onImg(origRef.current?.[index] ?? index, { w: round(L.w), x: round(L.x), y: round(L.y), ...(mode === 'move' ? (start.h ? { h: start.h } : {}) : L.h ? { h: round(L.h) } : {}) });
       };
       const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
       window.addEventListener('pointermove', move);
@@ -148,11 +149,12 @@ function useImgEditing(box: React.RefObject<HTMLDivElement | null>, imgs: (ImgLa
 }
 
 /** Besedilo vprašanja + možnosti (ali prostor za odgovor). `onImg`: urejanje slik na listu. */
-export function ItemBody({ c, onImg }: { c: SheetItem; onImg?: (index: number, layout: ImgLayout | null) => void }) {
+export function ItemBody({ c: raw, onImg }: { c: SheetItem; onImg?: (index: number, layout: ImgLayout | null) => void }) {
+  const c = shownItem(raw);
   const inline = c.item.choice && c.options.length > 0 && c.options.every(o => optPlain(o.text).length <= 18) && c.options.reduce((n, o) => n + optPlain(o.text).length, 0) <= 56;
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (box.current) applyImgLayout(box.current, c.item.imgs); });
-  useImgEditing(box, c.item.imgs, onImg);
+  useImgEditing(box, c.item.imgs, onImg, c.orig);
   return (
     <>
       {!c.item.choice && <div className="pqz-sep" />}

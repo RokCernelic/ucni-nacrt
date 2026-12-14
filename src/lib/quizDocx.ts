@@ -1,11 +1,11 @@
 import {
-  AlignmentType, BorderStyle, Document, HorizontalPositionAlign, HorizontalPositionRelativeFrom, ImageRun, TextWrappingSide, TextWrappingType, VerticalPositionRelativeFrom, Math as DocxMath, MathFraction, MathRadical, MathRoundBrackets, MathRun, MathSubScript,
+  AlignmentType, BorderStyle, Document, HorizontalPositionAlign, HorizontalPositionRelativeFrom, ImageRun, TextWrappingSide, TextWrappingType, VerticalAlign, VerticalPositionRelativeFrom, Math as DocxMath, MathFraction, MathRadical, MathRoundBrackets, MathRun, MathSubScript,
   MathSubSuperScript, MathSuperScript, Packer, PageBreak, Paragraph, Table, TableCell, TableRow, TabStopType, TextRun, WidthType,
   type MathComponent, type ParagraphChild,
 } from 'docx';
 import type { Quiz } from '@/lib/quiz/types';
 import type { Task } from '@/lib/tasks/types';
-import { itemsFromQuiz, itemsFromTasks, layoutSheet, frameGeometry, qrOnly, FRAME, type SheetLayout, type PrintItem, type SheetItem } from '@/lib/quiz/printSheet';
+import { itemsFromQuiz, itemsFromTasks, layoutSheet, shownItem, frameGeometry, qrOnly, FRAME, type SheetLayout, type PrintItem, type SheetItem } from '@/lib/quiz/printSheet';
 import { sanitizeRichHtml } from '@/lib/richText';
 import { optHtml } from '@/lib/optText';
 import { htmlToPlain } from '@/lib/tasks/toQuiz';
@@ -92,7 +92,7 @@ const cellBorder = { style: BorderStyle.SINGLE, size: 4, color: '888888' };
  * Pretvori (očiščen) HTML v bloke. `prefix`: teksti pred prvim odstavkom (številka naloge); `indent`: levi zamik (mm);
  * `imgs`: naložene slike po src; `imgL`: velikosti slik (mm) iz urejevalnika lista, po vrsti slik.
  */
-function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: number; imgs: Map<string, Img>; imgL?: ({ w: number; h?: number } | null)[]; maxW?: number }): Block[] {
+function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: number; imgs: Map<string, Img>; imgL?: ({ w: number; h?: number } | null)[]; maxW?: number; center?: boolean }): Block[] {
   const root = new DOMParser().parseFromString(`<div>${sanitizeRichHtml(html).html}</div>`, 'text/html').body.firstElementChild!;
   const out: Block[] = [];
   let runs: ParagraphChild[] = [];
@@ -106,7 +106,7 @@ function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: numbe
     if (!has && !force) return;
     const lead: ParagraphChild[] = [...prefix, ...(listPrefix ? [run(listPrefix)] : [])];
     prefix = []; listPrefix = null;
-    out.push(new Paragraph({ children: [...lead, ...runs], spacing: { after: 60 }, indent: o.indent ? { left: mmTw(o.indent) } : undefined }));
+    out.push(new Paragraph({ alignment: o.center ? AlignmentType.CENTER : undefined, children: [...lead, ...runs], spacing: { after: 60 }, indent: o.indent ? { left: mmTw(o.indent) } : undefined }));
     runs = [];
   };
 
@@ -127,7 +127,7 @@ function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: numbe
       const L = o.imgL?.[imgIndex++];
       if (!img) return;
       // slika v paru (povezovanje): največ 28 mm visoka, kot na listu
-      const pairMax = /^par(-h)?$/.test(el.getAttribute('alt') ?? '') ? Math.min(45, (28 * img.w) / img.h) : 120;
+      const pairMax = /^(par(-h)?|label)$/.test(el.getAttribute('alt') ?? '') ? Math.min(45, (28 * img.w) / img.h) : 120;
       const wMm = Math.min(maxW, L?.w ?? Math.min(maxW, (img.w * 25.4) / 96, pairMax));
       const w = mmPx(wMm), h = L?.h ? (w * L.h) / L.w : (w * img.h) / img.w;
       runs.push(new ImageRun({ type: img.type, data: img.data, transformation: { width: Math.round(w), height: Math.round(h) } }));
@@ -152,22 +152,28 @@ function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: numbe
       if (!rows.length) return;
       const nCols = Math.max(...rows.map(r => Array.from(r.children).reduce((n, c) => n + (Number(c.getAttribute('colspan')) || 1), 0)));
       const colW = maxW / Math.max(1, nCols);
+      // »poimenuj«: brez okvirjev, vsaka druga vrstica so črte za odgovor
+      const lbl = el.getAttribute('class') === 'lbl';
+      const border = lbl ? { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' } : cellBorder;
+      const line = '_'.repeat(Math.max(4, Math.floor((colW - 9) / (1.96 * K))));
       out.push(new Table({
         width: { size: mmTw(maxW), type: WidthType.DXA },
         indent: o.indent ? { size: mmTw(o.indent), type: WidthType.DXA } : undefined,
-        borders: { top: cellBorder, bottom: cellBorder, left: cellBorder, right: cellBorder, insideHorizontal: cellBorder, insideVertical: cellBorder },
-        rows: rows.map(r => new TableRow({
+        borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
+        rows: rows.map((r, ri) => new TableRow({
+          cantSplit: lbl || undefined,
           children: Array.from(r.children).map(c => {
             const span = Number(c.getAttribute('colspan')) || 1;
             const n = c.querySelectorAll('img').length;
             const imgL = o.imgL?.slice(imgIndex, imgIndex + n);
             imgIndex += n;
-            const inner = htmlBlocks(c.innerHTML, { imgs: o.imgs, imgL, maxW: colW * span - 2 });
+            const inner = htmlBlocks(lbl && ri % 2 && c.localName === 'td' ? `<p>${c.innerHTML}${line}</p>` : c.innerHTML, { imgs: o.imgs, center: lbl && ri % 2 === 0, imgL, maxW: colW * span - 2 });
             const kids = inner.length ? inner : [new Paragraph({ children: [] })];
             return new TableCell({
+              ...(lbl ? { verticalAlign: VerticalAlign.BOTTOM, borders: { top: border, bottom: border, left: border, right: border } } : {}),
               columnSpan: span > 1 ? span : undefined,
               width: { size: mmTw(colW * span), type: WidthType.DXA },
-              margins: { top: 40, bottom: 40, left: 80, right: 80 },
+              margins: { top: lbl ? 120 : 40, bottom: 40, left: 80, right: 80 },
               children: kids,
             });
           }),
@@ -261,7 +267,7 @@ async function buildSheetDocx(o: { title: string; items: PrintItem[]; choiceFirs
   const { items, hidePoints } = o;
   const quiz = { title: o.title };
   const layout = layoutSheet(items, null, { questions: false, options: false });
-  const all = o.choiceFirst ? [...layout.choice, ...layout.free] : renumber([...layout.choice, ...layout.free], items);
+  const all = (o.choiceFirst ? [...layout.choice, ...layout.free] : renumber([...layout.choice, ...layout.free], items)).map(shownItem);
   const total = items.reduce((n, i) => n + (i.points || 0), 0);
   const pts = (p: number) => String(p).replace('.', ',');
 
@@ -358,7 +364,7 @@ export async function buildPrintDocx(o: {
   solutions?: { layout: SheetLayout; variant?: string }[] | null;
 }): Promise<Blob> {
   setScale(o.fontSize);
-  const items = o.sheets[0] ? [...o.sheets[0].layout.choice, ...o.sheets[0].layout.free].map(c => c.item) : [];
+  const items = [...o.sheets.map(s => s.layout), ...(o.solutions ?? []).map(s => s.layout)].flatMap(l => [...l.choice, ...l.free].map(c => c.item)); // vsi listi: verzija B ima lahko druge naloge
   const imgs = new Map<string, Img>();
   const srcs = new Set(items.flatMap(i => [...imgSrcs(i.html), ...(i.solution ? imgSrcs(i.solution) : [])]));
   await Promise.all([...srcs].map(async s => { const i = await loadImage(s); if (i) imgs.set(s, i); }));
@@ -404,7 +410,7 @@ export async function buildPrintDocx(o: {
       body.push(new Table({ width: { size: mmTw(PAGE_TEXT_MM), type: WidthType.DXA }, borders: noBorders, columnWidths: [mmTw(colW + 3), mmTw(colW + 3)],
         rows: [new TableRow({ children: [col(ch.slice(0, half)), col(ch.slice(half))] })] }));
     }
-    for (const c of sh.layout.free) {
+    for (const c of sh.layout.free.map(shownItem)) {
       const ptsRun: ParagraphChild[] = c.item.hidePoints ? [] : [new TextRun({ text: '\t', font: FONT }), run(`___ / ${pts(c.item.points)}`, { bold: true }, 20)];
       const bl = htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgL: c.item.imgs });
       if (!usedBreak && si > 0) body.push(new Paragraph({ ...brk(), children: [] }));
@@ -418,7 +424,7 @@ export async function buildPrintDocx(o: {
 
   for (const sol of o.solutions ?? []) {
     body.push(new Paragraph({ pageBreakBefore: body.length > 0, spacing: { after: 200 }, children: [run(`Rešitve · ${o.title}${sol.variant ? ` — ${sol.variant}` : ''}`, { bold: true }, 28), run('   (samo za učitelja)', { italics: true }, 18)] }));
-    for (const c of [...sol.layout.choice, ...sol.layout.free]) {
+    for (const c of [...sol.layout.choice, ...sol.layout.free].map(shownItem)) {
       const letters = c.options.filter(x => c.item.correct.includes(x.id)).map(x => x.letter).join(', ');
       const ans = c.item.choice ? letters || '—' : c.item.answerText ?? '';
       body.push(new Paragraph({ spacing: { after: 40 }, children: [run(`${c.n}. `, { bold: true }), run(`${c.item.prompt.replace(/\s+/g, ' ').trim().slice(0, 110)}  `), ...(ans ? [run(`→ ${ans}`, { bold: true })] : [])] }));
