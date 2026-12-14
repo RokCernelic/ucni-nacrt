@@ -1,4 +1,4 @@
-import { sanitizeRichHtml } from '@/lib/richText';
+import { sanitizeRichHtml, safeImgSrc } from '@/lib/richText';
 import { makeZip, type ZipFile } from './zip';
 import { readZip } from './unzip';
 import { topicInfo, chapterInfo } from './topics';
@@ -36,6 +36,7 @@ const stamp = () => { const d = new Date(); const p = (n: number) => String(n).p
 export async function buildTasksZip(tasks: Task[]): Promise<{ zip: Uint8Array<ArrayBuffer>; images: number; missing: number }> {
   const srcs = new Set<string>();
   for (const t of tasks) for (const f of [t.body, t.answer, t.solution]) for (const m of (f ?? '').matchAll(/<img[^>]+src="([^"]+)"/gi)) srcs.add(m[1]);
+  for (const t of tasks) for (const o of t.options ?? []) for (const src of [o.img, o.matchImg]) if (src) srcs.add(src);
   const files: ZipFile[] = [];
   const rename = new Map<string, string>();
   let i = 0, missing = 0;
@@ -49,7 +50,9 @@ export async function buildTasksZip(tasks: Task[]): Promise<{ zip: Uint8Array<Ar
     } catch { missing++; }
   }
   const swap = (h: string | null) => (h ? h.replace(/(<img[^>]+src=")([^"]+)(")/gi, (all, a, src, b) => (rename.has(src) ? a + rename.get(src) + b : all)) : h);
-  const local = tasks.map(t => ({ ...t, body: swap(t.body) ?? '', answer: swap(t.answer), solution: swap(t.solution) }));
+  const swapSrc = (src?: string) => (src && rename.get(src)) || src;
+  const swapOpts = (t: Task) => t.options?.map(o => ({ ...o, ...(o.img ? { img: swapSrc(o.img) } : {}), ...(o.matchImg ? { matchImg: swapSrc(o.matchImg) } : {}) })) ?? null;
+  const local = tasks.map(t => ({ ...t, options: swapOpts(t), body: swap(t.body) ?? '', answer: swap(t.answer), solution: swap(t.solution) }));
   files.unshift({ name: 'naloge.json', data: new TextEncoder().encode(tasksToJson(local)) });
   return { zip: makeZip(files), images: files.length - 1, missing };
 }
@@ -107,6 +110,7 @@ const KINDS = new Set<string>(['mc', 'multi', 'tf', 'numeric', 'short', 'open', 
 const TASK_KINDS = new Set<string>(['racunska', 'besedilna', 'graficna', 'skica', 'eksperimentalna', 'povezovanje']);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const okImg = (v: unknown) => (typeof v === 'string' && safeImgSrc(v) ? v : undefined);
 const numOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const clean = (h: string | null) => (h ? sanitizeRichHtml(h).html : h);
 
@@ -130,8 +134,9 @@ export function parseTasksJson(text: string): JsonParse {
     if (!KINDS.has(String(t.answer_kind))) res.warnings.push(`${at}: neznana oblika odgovora — uvožena kot odprta`);
     const optionsRaw = Array.isArray(t.options) ? t.options : null;
     const options = optionsRaw
-      ? optionsRaw.filter((o: unknown): o is { id: unknown; text: unknown; match?: unknown } => !!o && typeof o === 'object')
-          .map(o => ({ id: str(o.id) ?? crypto.randomUUID(), text: str(o.text) ?? '', ...(str(o.match) ? { match: str(o.match)! } : {}) }))
+      ? optionsRaw.filter((o: unknown): o is { id: unknown; text: unknown; match?: unknown; img?: unknown; matchImg?: unknown; dir?: unknown } => !!o && typeof o === 'object')
+          .map(o => ({ id: str(o.id) ?? crypto.randomUUID(), text: str(o.text) ?? '', ...(str(o.match) ? { match: str(o.match)! } : {}),
+            ...(okImg(o.img) ? { img: okImg(o.img) } : {}), ...(okImg(o.matchImg) ? { matchImg: okImg(o.matchImg) } : {}), ...(o.dir === 'h' ? { dir: 'h' as const } : {}) }))
       : null;
     const diff = numOrNull(t.difficulty), bloom = numOrNull(t.bloom);
     // neznani ključi podpoglavij / poglavij / standardov (npr. iz datoteke, ki jo je pripravil AI) se ne uvozijo

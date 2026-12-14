@@ -7,6 +7,8 @@
  * Povezovanje: pari v `options` — `text` = pojem v levem stolpcu, `match` = pripadajoči pojem v desnem stolpcu;
  * vrstica s praznim `text` je dodaten (odvečen) pojem le v desnem stolpcu. Levi stolpec je oštevilčen (1, 2, 3 …),
  * desni označen s črkami (A, B, C …) v premešanem (a stalnem) vrstnem redu; učenec ob številko vpiše črko.
+ * Pojem je lahko tudi slika (`img` levo, `matchImg` desno), z besedilom ali brez. Postavitev: navpično (dva stolpca)
+ * ali vodoravno (dve vrstici, vmes vrstica za črke) — `dir: 'h'` pri parih.
  */
 import type { TaskOption } from './types';
 
@@ -23,36 +25,59 @@ export const gapWords = (body: string): string[] => [...body.matchAll(GAP_RE)].m
 /** Črta namesto manjkajoče besede (dolžina malo daljša od besede, da ne izda odgovora). */
 const blank = (w: string) => '_'.repeat(Math.max(10, Math.min(30, Math.round(plain(w).length * 1.6))));
 
+const hasL = (o: TaskOption) => !!(o.text.trim() || o.img);
+const hasR = (o: TaskOption) => !!(o.match?.trim() || o.matchImg);
+/** Ali ima par izpolnjeni obe strani (besedilo ali slika)? */
+export const isPair = (o: TaskOption) => hasL(o) && hasR(o);
+export const matchHorizontal = (options: TaskOption[] | null) => !!options?.some(o => o.dir === 'h');
+/** Ali je v nalogi slika (v besedilu ali v parih za povezovanje)? */
+export const taskHasImage = (t: T) => /<img\b/i.test(t.body) || (t.answer_kind === 'match' && !!t.options?.some(o => o.img || o.matchImg));
+
 /** Pari za povezovanje (z obema stranema) in desni stolpec (s črkami, premešan, a vedno enako). */
 export function matchColumns(options: TaskOption[] | null) {
-  const all = (options ?? []).filter(o => o.text.trim() || o.match?.trim());
-  const pairs = all.filter(o => o.text.trim() && o.match?.trim());
+  const all = (options ?? []).filter(o => hasL(o) || hasR(o));
+  const pairs = all.filter(isPair);
   const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
-  const right = all.filter(o => o.match?.trim()).sort((a, b) => hash(a.id) - hash(b.id) || a.id.localeCompare(b.id))
-    .map((o, i) => ({ id: o.id, text: o.match!.trim(), letter: LET[i] ?? '?' }));
-  const left = pairs.map((o, i) => ({ id: o.id, text: o.text.trim(), n: i + 1, letter: right.find(r => r.id === o.id)?.letter ?? '?' }));
+  const right = all.filter(hasR).sort((a, b) => hash(a.id) - hash(b.id) || a.id.localeCompare(b.id))
+    .map((o, i) => ({ id: o.id, text: o.match?.trim() ?? '', img: o.matchImg, letter: LET[i] ?? '?' }));
+  const left = pairs.map((o, i) => ({ id: o.id, text: o.text.trim(), img: o.img, n: i + 1, letter: right.find(r => r.id === o.id)?.letter ?? '?' }));
   return { left, right };
 }
 
-function matchTable(options: TaskOption[] | null, solved: boolean): string {
+/** Vsebina celice; alt="par" / "par-h" (vodoravno) označuje sliko v paru (velikost: globals.css, Word, LaTeX). */
+const cell = (mark: string, c: { text: string; img?: string }, plainOnly: boolean, h = false) => {
+  const img = !c.img ? '' : plainOnly ? '[slika]' : `<img src="${esc(c.img).replace(/"/g, '&quot;')}" alt="${h ? 'par-h' : 'par'}">`;
+  return [mark, esc(c.text), img].filter(Boolean).join(' ');
+};
+
+function matchTable(options: TaskOption[] | null, solved: boolean, plainOnly: boolean): string {
   const { left, right } = matchColumns(options);
   if (!left.length) return '';
   const rows = Math.max(left.length, right.length);
+  if (matchHorizontal(options) && !plainOnly) {
+    const row = (f: (i: number) => string) => `<tr>${Array.from({ length: rows }, (_, i) => `<td>${f(i)}</td>`).join('')}</tr>`;
+    return '<table><tbody>'
+      + row(i => (left[i] ? cell(`${left[i].n}.`, left[i], false, true) : ''))
+      + row(i => (left[i] && solved ? `<b>${left[i].letter}</b>` : '&nbsp;'))
+      + row(i => (right[i] ? cell(`${right[i].letter})`, right[i], false, true) : ''))
+      + '</tbody></table>';
+  }
   let html = '<table><tbody>';
   for (let i = 0; i < rows; i++) {
     const l = left[i], r = right[i];
-    html += `<tr><td>${l ? `${l.n}. ${esc(l.text)}` : ''}</td><td>${l ? (solved ? `<b>${l.letter}</b>` : '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;') : ''}</td><td>${r ? `${r.letter}) ${esc(r.text)}` : ''}</td></tr>`;
+    html += `<tr><td>${l ? cell(`${l.n}.`, l, plainOnly) : ''}</td><td>${l ? (solved ? `<b>${l.letter}</b>` : '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;') : ''}</td><td>${r ? cell(`${r.letter})`, r, plainOnly) : ''}</td></tr>`;
   }
   return html + '</tbody></table>';
 }
 
 /**
  * HTML naloge za prikaz: pri vstavljanju besed črte namesto manjkajočih besed (`solved`: besede krepko podčrtane),
- * pri povezovanju besedilo + tabela s stolpcema (`solved`: vpisane pravilne črke). Ostale oblike: besedilo, kot je.
+ * pri povezovanju besedilo + tabela parov (`solved`: vpisane pravilne črke). Ostale oblike: besedilo, kot je.
+ * `plainOnly`: za pretvorbo v navadno besedilo — pari vedno po vrsticah, namesto slike v paru »[slika]«.
  */
-export function taskHtml(t: T, solved = false): string {
+export function taskHtml(t: T, solved = false, plainOnly = false): string {
   if (t.answer_kind === 'gap') return t.body.replace(GAP_RE, (_, w: string) => (solved ? `<b><u>${w}</u></b>` : blank(w)));
-  if (t.answer_kind === 'match') return t.body + matchTable(t.options, solved);
+  if (t.answer_kind === 'match') return t.body + matchTable(t.options, solved, plainOnly);
   return t.body;
 }
 

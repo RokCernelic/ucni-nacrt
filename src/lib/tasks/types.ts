@@ -8,7 +8,13 @@ export type TaskKind = 'racunska' | 'besedilna' | 'graficna' | 'skica' | 'eksper
 export type TaskStatus = 'draft' | 'verified';
 
 /** možnost; pri povezovanju `text` = levi stolpec, `match` = pripadajoči pojem v desnem stolpcu */
-export interface TaskOption { id: string; text: string; match?: string }
+export interface TaskOption {
+  id: string; text: string; match?: string;
+  /** povezovanje: slika ob (ali namesto) levega oz. desnega pojma (https ali data URL) */
+  img?: string; matchImg?: string;
+  /** povezovanje: 'h' = vodoravna postavitev (zapisano pri vseh parih; brez = navpično v stolpcih) */
+  dir?: 'h';
+}
 
 export interface Task {
   id: string;

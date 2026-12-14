@@ -1,5 +1,6 @@
 'use client';
 
+import { taskHasImage } from '@/lib/tasks/display';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
@@ -19,7 +20,7 @@ import { orderTasks, groupTasks, isNested } from '@/lib/tasks/order';
 import { Chip, tinyLabel, input, btn } from './ui';
 
 const plain = (html: string | null) => (html ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').toLowerCase();
-const hasImage = (t: Task) => /<img\b/i.test(t.body);
+const hasImage = (t: Task) => taskHasImage(t);
 /** Naloga omenja sliko (ali ima oznako »manjka slika«), slike pa nima. */
 const missingImage = (t: Task) => !hasImage(t) && (t.tags.some(x => x.toLowerCase() === 'manjka slika')
   || /\[\s*slika|na sliki|kaže slika|kot kaže slika|glej sliko|prikazano na sliki|s slike|na skici|kaže skica/i.test(plain(t.body)));

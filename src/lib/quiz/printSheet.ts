@@ -54,7 +54,7 @@ export function itemsFromTasks(tasks: Task[], toPlain: (html: string) => string)
     const choice = (t.answer_kind === 'mc' || t.answer_kind === 'multi' || t.answer_kind === 'tf') && !!t.options && t.options.length >= 2;
     const correct = !choice ? [] : t.answer_kind === 'multi' ? (t.correct ?? '').split(',').filter(Boolean) : t.correct ? [t.correct] : [];
     return {
-      id: t.id, choice, multi: t.answer_kind === 'multi', html: taskHtml(t), prompt: toPlain(taskHtml(t)),
+      id: t.id, choice, multi: t.answer_kind === 'multi', html: taskHtml(t), prompt: toPlain(taskHtml(t, false, true)),
       options: choice ? t.options!.map(o => ({ id: o.id, text: o.text })) : [],
       noShuffle: t.answer_kind === 'tf',
       correct, points: t.points > 0 ? t.points : 1,

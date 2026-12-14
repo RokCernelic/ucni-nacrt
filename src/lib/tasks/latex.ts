@@ -5,7 +5,7 @@
 import { BLOOM, KINDS, isChoice, correctIds, type Task } from './types';
 import { chapterInfo, topicInfo } from './topics';
 import { orderTasks, groupTasks, placeOf, type TaskGroup } from './order';
-import { taskHtml, autoAnswerText } from './display';
+import { taskHtml, autoAnswerText, taskHasImage } from './display';
 import { optHtml, optPlain } from '@/lib/optText';
 
 export const OPTION_LETTERS = ['a', 'b', 'c', 'č', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
@@ -53,7 +53,7 @@ export function metaOf(t: Task): TaskMeta {
     tezavnost: t.difficulty,
     predznanje: t.tags.find(x => /^predznanje /.test(x))?.replace(/^predznanje /, '') ?? '',
     izbirno: t.tags.includes('izbirni standard'),
-    slika: /<img\b/i.test(t.body) || t.tags.includes('manjka slika'),
+    slika: taskHasImage(t) || t.tags.includes('manjka slika'),
     podnaloge: countSubtasks(t.body),
     teme: tags,
   };
@@ -175,6 +175,8 @@ function inline(n: Node, ctx: Ctx): string {
       if (!src) return '';
       const name = `img/slika-${ctx.nextImage()}.${imgExt(src)}`;
       ctx.images.push({ name, url: src });
+      // slika v paru (povezovanje) je v celici tabele, kjer okolje center ne deluje
+      if (/^par(-h)?$/.test(el.getAttribute('alt') ?? '')) return `\\includegraphics[width=2.2cm,height=2.2cm,keepaspectratio]{${name}}`;
       return `\\slika{${name}}`;
     }
     default: return kids();

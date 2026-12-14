@@ -1,18 +1,19 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import RichField from '@/components/RichField';
 import DecimalInput from '@/components/DecimalInput';
 import { isRichEmpty, sanitizeRichHtml } from '@/lib/richText';
 import { parseNumber } from '@/lib/quiz/scoring';
 import {
   BLOOM, DIFFICULTY, ANSWER_GROUPS, answerGroupOf, SOURCES, emptyTask, isChoice, correctIds, LETTERS,
-  type TaskDraft, type AnswerKind,
+  type TaskDraft, type TaskOption, type AnswerKind,
 } from '@/lib/tasks/types';
 import { splitChoices, stripDuplicateChoices } from '@/lib/tasks/choices';
 import { topicsOf, topicInfo, topicLabel, chapterInfo, allCurricula } from '@/lib/tasks/topics';
-import { Chip, btn, tinyLabel, input } from './ui';
-import { gapWords, matchColumns } from '@/lib/tasks/display';
+import { Chip, Rich, btn, tinyLabel, input } from './ui';
+import { downscaleImage } from '@/lib/quiz/image';
+import { gapWords, matchColumns, matchHorizontal, isPair, taskHtml } from '@/lib/tasks/display';
 
 const uid = () => crypto.randomUUID();
 
@@ -39,6 +40,41 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+/** Polje para pri povezovanju: besedilo in/ali slika (gumb 🖼, lepljenje ali spuščanje slike v polje). */
+function PairCell({ text, img, placeholder, onText, onImg }: {
+  text: string; img?: string; placeholder: string; onText: (v: string) => void; onImg: (v: string | undefined) => void;
+}) {
+  const file = useRef<HTMLInputElement>(null);
+  const [err, setErr] = useState(false);
+  const take = async (f: File | undefined) => {
+    if (!f) return;
+    setErr(false);
+    try { onImg(await downscaleImage(f)); } catch { setErr(true); }
+  };
+  const imageIn = (l: FileList) => Array.from(l).find(f => f.type.startsWith('image/'));
+  return (
+    <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: '4px', alignItems: 'center' }}
+      onDragOver={e => e.preventDefault()}
+      onDrop={e => { const f = imageIn(e.dataTransfer.files); if (f) { e.preventDefault(); void take(f); } }}>
+      {img && (
+        <span style={{ position: 'relative', flexShrink: 0, lineHeight: 0 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={img} alt="Slika v paru" style={{ height: '44px', maxWidth: '80px', objectFit: 'contain', background: '#fff', border: '1px solid var(--hairline)', borderRadius: '4px' }} />
+          <button type="button" title="Odstrani sliko" aria-label="Odstrani sliko" onClick={() => { if (window.confirm('Odstranim sliko iz para?')) onImg(undefined); }}
+            style={{ position: 'absolute', top: '-6px', right: '-6px', width: '18px', height: '18px', lineHeight: '14px', padding: 0, borderRadius: '50%', border: '1px solid var(--hairline)', background: '#fff', color: '#c0392b', cursor: 'pointer', fontSize: '12px' }}>×</button>
+        </span>
+      )}
+      <input value={text} placeholder={img ? 'Besedilo ob sliki (neobvezno)' : placeholder} onChange={e => onText(e.target.value)}
+        onPaste={e => { const f = imageIn(e.clipboardData.files); if (f && !e.clipboardData.getData('text/plain')) { e.preventDefault(); void take(f); } }}
+        style={{ ...input, flex: 1, minWidth: 0 }} />
+      <button type="button" title={img ? 'Zamenjaj sliko' : 'Vstavi sliko'} aria-label={img ? 'Zamenjaj sliko' : 'Vstavi sliko'} onClick={() => file.current?.click()}
+        style={{ ...btn(), padding: '4px 7px', ...(err ? { borderColor: '#c0392b' } : {}) }}>🖼</button>
+      {err && <span style={{ fontSize: '11px', color: '#c0392b' }}>Slike ni bilo mogoče prebrati</span>}
+      <input ref={file} type="file" accept="image/*" hidden onChange={e => { void take(e.target.files?.[0]); e.target.value = ''; }} />
+    </div>
+  );
+}
+
 /** Urejevalnik naloge iz baze. `fixedTopic` = odprto iz podpoglavja učnega načrta (že povezano). */
 export default function TaskEditor({ initial, fixedTopic, onSave, onCancel, saveLabel, altSave }: {
   initial?: TaskDraft;
@@ -61,6 +97,11 @@ export default function TaskEditor({ initial, fixedTopic, onSave, onCancel, save
   const [pickChapter, setPickChapter] = useState('');
   const up = (patch: Partial<TaskDraft>) => setT(prev => ({ ...prev, ...patch }));
   const problems = problemsOf(t);
+
+  const horizontal = matchHorizontal(t.options);
+  const setHorizontal = (h: boolean) => up({ options: (t.options ?? []).map(o => ({ ...o, dir: h ? 'h' as const : undefined })) });
+  // funkcijsko, ker se slika obdeluje asinhrono (vmes lahko uporabnik že piše naprej)
+  const setPair = (id: string, patch: Partial<TaskOption>) => setT(prev => ({ ...prev, options: (prev.options ?? []).map(x => (x.id === id ? { ...x, ...patch } : x)) }));
 
   const setKind = (k: AnswerKind) => {
     if (k === 'match') up({ answer_kind: k, options: t.answer_kind === 'match' && t.options?.length ? t.options : [0, 1, 2].map(() => ({ id: uid(), text: '', match: '' })), correct: null });
@@ -175,27 +216,36 @@ export default function TaskEditor({ initial, fixedTopic, onSave, onCancel, save
       )}
 
       {t.answer_kind === 'match' && (
-        <Field label="Pari — levo pojem, desno pripadajoči pojem (desni stolpec se pri učencu premeša)">
+        <Field label={horizontal ? 'Pari — zgornja vrstica in pripadajoči pojem v spodnji (spodnja vrstica se pri učencu premeša)' : 'Pari — levo pojem, desno pripadajoči pojem (desni stolpec se pri učencu premeša)'}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+            <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '3px' }}>
+              <span style={{ fontSize: '12px', color: 'var(--muted)', marginRight: '4px' }}>Postavitev:</span>
+              <Chip active={!horizontal} title="Dva stolpca: pojmi levo, pari desno" onClick={() => setHorizontal(false)}>Navpično</Chip>
+              <Chip active={horizontal} title="Dve vrstici: pojmi zgoraj, pari spodaj" onClick={() => setHorizontal(true)}>Vodoravno</Chip>
+            </div>
             {(t.options ?? []).map((o, i) => (
               <div key={o.id} style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <span style={{ width: '22px', fontSize: '12px', fontWeight: 700, color: 'var(--muted)', textAlign: 'right' }}>{o.text.trim() ? `${(t.options ?? []).slice(0, i + 1).filter(x => x.text.trim() && x.match?.trim()).length || ''}.` : ''}</span>
-                <input value={o.text} placeholder={`Levo ${i + 1} (prazno = odvečen pojem desno)`}
-                  onChange={e => up({ options: t.options!.map(x => (x.id === o.id ? { ...x, text: e.target.value } : x)) })}
-                  style={{ ...input, flex: 1 }} />
+                <span style={{ width: '22px', fontSize: '12px', fontWeight: 700, color: 'var(--muted)', textAlign: 'right' }}>{isPair(o) ? `${(t.options ?? []).slice(0, i + 1).filter(isPair).length}.` : ''}</span>
+                <PairCell text={o.text} img={o.img} placeholder={`${horizontal ? 'Zgoraj' : 'Levo'} ${i + 1} (prazno = odvečen pojem ${horizontal ? 'spodaj' : 'desno'})`}
+                  onText={v => setPair(o.id, { text: v })} onImg={v => setPair(o.id, { img: v })} />
                 <span style={{ color: 'var(--muted)' }}>↔</span>
-                <input value={o.match ?? ''} placeholder="Desno"
-                  onChange={e => up({ options: t.options!.map(x => (x.id === o.id ? { ...x, match: e.target.value } : x)) })}
-                  style={{ ...input, flex: 1 }} />
+                <PairCell text={o.match ?? ''} img={o.matchImg} placeholder={horizontal ? 'Spodaj' : 'Desno'}
+                  onText={v => setPair(o.id, { match: v })} onImg={v => setPair(o.id, { matchImg: v })} />
                 {t.options!.length > 2 && (
-                  <button type="button" onClick={() => up({ options: t.options!.filter(x => x.id !== o.id) })} style={{ ...btn(), padding: '4px 8px', color: '#c0392b' }}>×</button>
+                  <button type="button" title="Odstrani par" onClick={() => up({ options: t.options!.filter(x => x.id !== o.id) })} style={{ ...btn(), padding: '4px 8px', color: '#c0392b' }}>×</button>
                 )}
               </div>
             ))}
             {(t.options?.length ?? 0) < 26 && (
-              <button type="button" onClick={() => up({ options: [...(t.options ?? []), { id: uid(), text: '', match: '' }] })} style={{ ...btn(), alignSelf: 'flex-start' }}>+ Par</button>
+              <button type="button" onClick={() => up({ options: [...(t.options ?? []), { id: uid(), text: '', match: '', ...(horizontal ? { dir: 'h' as const } : {}) }] })} style={{ ...btn(), alignSelf: 'flex-start' }}>+ Par</button>
             )}
-            <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Odvečen pojem (le v desnem stolpcu, da naloga ni prelahka): levo pusti prazno.</span>
+            <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Sliko dodaš z gumbom 🖼 ali jo prilepiš v polje; lahko je ob besedilu ali namesto njega. Odvečen pojem (da naloga ni prelahka): {horizontal ? 'zgornje' : 'levo'} polje pusti prazno.</span>
+            {matchColumns(t.options).left.length > 0 && (
+              <div style={{ marginTop: '4px', overflowX: 'auto' }}>
+                <span style={tinyLabel}>Predogled (kot ga vidi učenec)</span>
+                <Rich html={taskHtml({ answer_kind: 'match', body: '', options: t.options })} style={{ fontSize: '13px' }} />
+              </div>
+            )}
           </div>
         </Field>
       )}

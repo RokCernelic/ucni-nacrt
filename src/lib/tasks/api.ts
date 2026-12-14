@@ -1,7 +1,7 @@
 'use client';
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import type { Task, TaskDraft } from './types';
+import type { Task, TaskDraft, TaskOption } from './types';
 
 const BUCKET = 'task-images';
 
@@ -32,6 +32,13 @@ async function uploadInlineImages(html: string | null): Promise<string | null> {
   return out;
 }
 
+/** Slike v parih (povezovanje): data URL → vedro. */
+async function uploadOptionImages(options: TaskOption[] | null): Promise<TaskOption[] | null> {
+  if (!options?.some(o => o.img?.startsWith('data:') || o.matchImg?.startsWith('data:'))) return options;
+  const up = async (src?: string) => (src?.startsWith('data:') ? (await uploadInlineImages(`src="${src}"`))!.slice(5, -1) : src);
+  return Promise.all(options.map(async o => ({ ...o, ...(o.img ? { img: await up(o.img) } : {}), ...(o.matchImg ? { matchImg: await up(o.matchImg) } : {}) })));
+}
+
 export async function saveTask(draft: TaskDraft): Promise<Task> {
   const sb = getSupabaseBrowserClient();
   const row = {
@@ -39,6 +46,7 @@ export async function saveTask(draft: TaskDraft): Promise<Task> {
     body: (await uploadInlineImages(draft.body)) ?? '',
     answer: await uploadInlineImages(draft.answer),
     solution: await uploadInlineImages(draft.solution),
+    options: await uploadOptionImages(draft.options),
   };
   const run = (r: typeof row) => draft.id
     ? sb.from('tasks').update(r).eq('id', draft.id).select().single()
@@ -58,6 +66,7 @@ export async function insertTasks(drafts: TaskDraft[]): Promise<Task[]> {
     body: (await uploadInlineImages(d.body)) ?? '',
     answer: await uploadInlineImages(d.answer),
     solution: await uploadInlineImages(d.solution),
+    options: await uploadOptionImages(d.options),
   })));
   const { data, error } = await getSupabaseBrowserClient().from('tasks').insert(rows).select();
   if (error) throw new Error(error.message);

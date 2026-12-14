@@ -126,7 +126,9 @@ function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: numbe
       const img = o.imgs.get(el.getAttribute('src') ?? '');
       const wantMm = o.imgW?.[imgIndex++];
       if (!img) return;
-      const wMm = Math.min(maxW, wantMm ?? Math.min(maxW, (img.w * 25.4) / 96, 120));
+      // slika v paru (povezovanje): največ 28 mm visoka, kot na listu
+      const pairMax = /^par(-h)?$/.test(el.getAttribute('alt') ?? '') ? Math.min(45, (28 * img.w) / img.h) : 120;
+      const wMm = Math.min(maxW, wantMm ?? Math.min(maxW, (img.w * 25.4) / 96, pairMax));
       const w = mmPx(wMm), h = (w * img.h) / img.w;
       runs.push(new ImageRun({ type: img.type, data: img.data, transformation: { width: Math.round(w), height: Math.round(h) } }));
       return;

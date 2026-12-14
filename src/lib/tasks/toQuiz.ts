@@ -78,7 +78,7 @@ export function tasksToQuestions(tasks: Task[]): { questions: Question[]; skippe
       // vstavljanje besed, povezovanje: odprto vprašanje (ročni pregled) s črtami oz. tabelo stolpcev
       const html = taskHtml(t);
       const key = autoAnswerText(t);
-      rest.push({ ...base, kind: 'open', prompt: htmlToPlain(html), html, ...(key ? { answer: key } : {}), space: 0 });
+      rest.push({ ...base, kind: 'open', prompt: htmlToPlain(taskHtml(t, false, true)), html, ...(key ? { answer: key } : {}), space: 0 });
     } else {
       // odprte, kratek odgovor, več možnosti, naloge brez pravilnega odgovora
       if (t.options?.length) prompt += '\n' + t.options.map((o, i) => `${'ABCDEFGHIJKL'[i]}) ${o.text}`).join('\n');

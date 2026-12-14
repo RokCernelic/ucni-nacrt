@@ -3,7 +3,7 @@ import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { topicsOf, topicInfo, allCurricula } from '@/lib/tasks/topics';
 import { genInstruction } from '@/lib/tasks/genOptions';
 import { emptyTask, type TaskDraft, type AnswerKind, type TaskKind } from '@/lib/tasks/types';
-import { ensureGapMarkers, gapWords } from '@/lib/tasks/display';
+import { ensureGapMarkers, gapWords, matchHorizontal } from '@/lib/tasks/display';
 
 export const maxDuration = 60;
 
@@ -128,7 +128,7 @@ export async function POST(request: Request) {
     t.standards.map(s => `  - ${s.id}${s.minimalni ? ' (minimalni)' : ''}: ${s.text}`).join('\n')).join('\n');
 
   const original = {
-    besedilo_html: src.body, vrsta_odgovora: src.answer_kind, moznosti: src.answer_kind === 'match' ? (src.options ?? []).map(o => ({ levo: o.text, desno: o.match ?? '' })) : (src.options ?? []).map(o => o.text),
+    besedilo_html: src.body, vrsta_odgovora: src.answer_kind, moznosti: src.answer_kind === 'match' ? (src.options ?? []).map(o => ({ levo: o.text || (o.img ? '(slika)' : ''), desno: o.match || (o.matchImg ? '(slika)' : '') })) : (src.options ?? []).map(o => o.text),
     pravilno: src.correct, enota: src.unit, odgovor: src.answer, resitev_html: src.solution,
     tezavnost: src.difficulty, bloom: src.bloom, vrste: src.kinds, tocke: src.points, minute: src.minutes,
   };
@@ -173,7 +173,7 @@ export async function POST(request: Request) {
       correct = typeof o.correct_numeric === 'string' ? o.correct_numeric : '';
     } else if (kind === 'match') {
       const pairs = Array.isArray(o.match_pairs) ? (o.match_pairs as { left?: unknown; right?: unknown }[]) : [];
-      options = pairs.filter(p => p && typeof p.right === 'string' && p.right.trim()).map(p => ({ id: crypto.randomUUID(), text: typeof p.left === 'string' ? p.left : '', match: String(p.right) }));
+      options = pairs.filter(p => p && typeof p.right === 'string' && p.right.trim()).map(p => ({ id: crypto.randomUUID(), text: typeof p.left === 'string' ? p.left : '', match: String(p.right), ...(matchHorizontal(src.options ?? null) ? { dir: 'h' as const } : {}) }));
     }
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
     const draft = emptyTask({

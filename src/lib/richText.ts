@@ -17,7 +17,7 @@ const MATH_ATTRS = new Set(['display', 'mathvariant', 'stretchy', 'fence', 'sepa
 /** elementi, ki jih zavržemo skupaj z vsebino */
 const DROP = new Set(['script', 'style', 'head', 'title', 'meta', 'link', 'iframe', 'object', 'embed', 'svg', 'template', 'xml']);
 
-const safeImgSrc = (src: string) => /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(src) || /^https:\/\//i.test(src);
+export const safeImgSrc = (src: string) => /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(src) || /^https:\/\//i.test(src);
 
 export interface SanitizeResult { html: string; droppedImages: number }
 
