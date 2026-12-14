@@ -2,7 +2,7 @@ import type { Task } from '@/lib/tasks/types';
 import type { Quiz, ImgLayout } from './types';
 import { questionMatchesTask } from '@/lib/tasks/fromQuestion';
 import { stripDuplicateChoices } from '@/lib/tasks/choices';
-import { taskHtml, autoAnswerText, labelCells, labelAnswers, labelTable, stripLabelTable, type LabelCell } from '@/lib/tasks/display';
+import { taskHtml, autoAnswerText, labelCells, labelAnswers, labelTable, stripLabelTable, matchBubbles, type LabelCell, type MatchBubbles } from '@/lib/tasks/display';
 import { promptText } from '@/lib/tasks/toQuiz';
 
 /** Vprašanje na tiskanem kvizu: izbirno (krogci A–F na vrhu) ali prosto (račun / zapis odgovora). */
@@ -23,6 +23,8 @@ export interface PrintItem {
   label?: boolean;
   /** »poimenuj«: vsebina polj (slika / besedna zveza) v izvirnem vrstnem redu */
   cells?: LabelCell[];
+  /** povezovanje s krogci: v okvirju z odgovori ima vrstico (npr. 5.1, 5.2 …) za vsak levi pojem */
+  match?: MatchBubbles;
   /** id-ji pravilnih možnosti */
   correct: string[];
   points: number;
@@ -61,6 +63,7 @@ export function itemsFromTasks(tasks: Task[], toPlain: (html: string) => string)
       id: t.id, choice, multi: t.answer_kind === 'multi', html: taskHtml(t), prompt: toPlain(taskHtml(t, false, true)),
       options: choice ? t.options!.map(o => ({ id: o.id, text: o.text })) : [],
       ...(t.answer_kind === 'label' ? labelFields(labelCells(t.options)) : {}),
+      ...(t.answer_kind === 'match' && matchBubbles(t.options) ? { match: matchBubbles(t.options) } : {}),
       noShuffle: t.answer_kind === 'tf',
       correct, points: t.points > 0 ? t.points : 1,
       space: t.answer_kind === 'label' ? 0 : t.answer_kind === 'numeric' ? 15 : t.answer_kind === 'short' ? 15 : 25,
@@ -106,7 +109,9 @@ export function itemsFromQuiz(quiz: Quiz, tasksById?: Map<string, Task>): PrintI
       }
     }
     if (q.kind === 'mc') return { id: q.id, choice: true, ...(q.multi ? { multi: true } : {}), html, prompt: q.prompt, options: q.options.map(o => ({ id: o.id, text: o.text, ...(o.keepPlace ? { keepPlace: true } : {}) })), noShuffle: q.options.length === 2 && q.options[0].text === 'Drži' && q.options[1].text === 'Ne drži', correct: q.multi ? (q.correct ?? '').split(',').filter(Boolean) : q.correct ? [q.correct] : [], points: q.points, space: 0, solution, ...gap };
-    if (q.kind === 'open') return { id: q.id, choice: false, html: openQuestionHtml(q) || `<p>${plainHtml(q.prompt)}</p>${img}`, prompt: q.prompt, options: [], correct: [], points: q.points, space: clampSpace(q.space ?? 25), solution, answerText: q.answer?.trim() || undefined, ...(q.label ? labelFields(q.label) : {}), ...gap };
+    // povezovanje: pravilne črke iz naloge v bazi, če se ujema s kvizom (velja tudi za prej dodane naloge), sicer iz kviza
+    const match = q.kind !== 'open' ? undefined : t?.answer_kind === 'match' && q.answer === autoAnswerText(t) ? matchBubbles(t.options) : q.match;
+    if (q.kind === 'open') return { id: q.id, choice: false, html: openQuestionHtml(q) || `<p>${plainHtml(q.prompt)}</p>${img}`, prompt: q.prompt, options: [], correct: [], points: q.points, space: clampSpace(q.space ?? 25), solution, answerText: q.answer?.trim() || undefined, ...(q.label ? labelFields(q.label) : {}), ...(match ? { match } : {}), ...gap };
     return { id: q.id, choice: false, html, prompt: q.prompt, options: [], correct: [], points: q.points, space: clampSpace(q.space ?? 15), solution, answerText: `${q.correct}${q.tolerance ? ` ± ${String(q.tolerance).replace('.', ',')}` : ''}${q.unit ? ` ${q.unit}` : ''}`, ...gap };
   });
 }
@@ -154,7 +159,7 @@ function shuffled<T>(arr: T[], rng: () => number): T[] {
 }
 
 /** Postavka za razpored: pri skeniranju zadošča brez besedila (id, izbirnost, možnosti). */
-export type LayoutItem = Pick<PrintItem, 'id' | 'choice' | 'multi' | 'options' | 'noShuffle' | 'label'>;
+export type LayoutItem = Pick<PrintItem, 'id' | 'choice' | 'multi' | 'options' | 'noShuffle' | 'label' | 'match'>;
 export interface SheetItem<T extends LayoutItem = PrintItem> { n: number; item: T; options: { letter: string; id: string; text: string }[] }
 export interface SheetLayout<T extends LayoutItem = PrintItem> { choice: SheetItem<T>[]; free: SheetItem<T>[] }
 
@@ -262,29 +267,38 @@ export interface FrameGeometry {
   bub: number;
   rows: number;
   colW: number;
-  cells: { n: number; multi: boolean; x: number; y: number; bubbles: { letter: string; optionId: string; cx: number; cy: number }[] }[];
+  /** `label`: oznaka vrstice povezovanja (npr. »5.2«); `match`: naloga in zaporedna vrstica. Te celice so za izbirnimi. */
+  cells: { n: number; label?: string; match?: { id: string; row: number }; multi: boolean; x: number; y: number; bubbles: { letter: string; optionId: string; cx: number; cy: number }[] }[];
 }
 
 /** Brez nalog s krogci: namesto okvirja le QR koda (desno zgoraj), naloge tečejo ob njej. */
-export const qrOnly = <T extends LayoutItem>(layout: SheetLayout<T>, withQr: boolean) => withQr && layout.choice.length === 0;
+export const qrOnly = <T extends LayoutItem>(layout: SheetLayout<T>, withQr: boolean) => withQr && layout.choice.length === 0 && !layout.free.some(c => c.item.match);
 
 export function frameGeometry<T extends LayoutItem>(layout: SheetLayout<T>, withQr: boolean): FrameGeometry {
   const F = FRAME;
   if (qrOnly(layout, withQr)) return { w: F.qr, h: F.qr, rows: 0, colW: 0, bub: 0, cells: [], marks: [], qr: { x: 0, y: 0, size: F.qr } };
-  const n = layout.choice.length;
+  // vrstice s krogci: izbirne naloge, za njimi (le na listih za skeniranje) povezovanje — vrstica za vsak levi pojem
+  type Row = Pick<FrameGeometry['cells'][number], 'n' | 'label' | 'match' | 'multi'> & { options: { letter: string; id: string }[] };
+  const list: Row[] = [
+    ...layout.choice.map(c => ({ n: c.n, multi: !!c.item.multi, options: c.options })),
+    ...(withQr ? layout.free : []).flatMap(c => Array.from({ length: c.item.match?.rows ?? 0 }, (_, r): Row => ({
+      n: c.n, label: `${c.n}.${r + 1}`, match: { id: c.item.id, row: r }, multi: false,
+      options: Array.from({ length: c.item.match!.opts }, (_, k) => ({ letter: LETTERS[k], id: LETTERS[k] })) }))),
+  ];
+  const n = list.length;
   const rows = Math.max(1, Math.ceil(n / 4));
   const areaW = F.w - F.padX - (withQr ? F.qr + F.qrGap : 0) - F.padX;
   const colW = (areaW - 3 * F.colGap) / 4;
-  const maxOpts = Math.max(1, ...layout.choice.map(c => c.options.length));
+  const maxOpts = Math.max(1, ...list.map(c => c.options.length));
   const avail = colW - F.numW - F.bubGap;
   const bub = Math.max(3.4, Math.min(5.6, Math.floor(((avail - (maxOpts - 1) * F.bubGap) / maxOpts) * 10) / 10));
   const h = Math.max(F.rowY0 + rows * F.rowH, withQr ? F.rowY0 + F.qr : 0) + F.bottom;
-  const cells = layout.choice.map((c, i) => {
+  const cells = list.map((c, i) => {
     const col = Math.floor(i / rows), row = i % rows;
     const x = F.padX + col * (colW + F.colGap);
     const y = F.rowY0 + row * F.rowH;
     return {
-      n: c.n, multi: !!c.item.multi, x, y,
+      n: c.n, ...(c.label ? { label: c.label, match: c.match } : {}), multi: c.multi, x, y,
       bubbles: c.options.map((o, k) => ({ letter: o.letter, optionId: o.id, cx: x + F.numW + F.bubGap + bub / 2 + k * (bub + F.bubGap), cy: y + F.rowH / 2 })),
     };
   });

@@ -40,7 +40,7 @@ export function FrameView({ sheet: sh }: { sheet: Sheet }) {
       {g.marks.map(([x, y], i) => <i key={i} className="pqz-mark" style={{ left: mm(x - 2), top: mm(y - 2) }} />)}
       {g.cells.map(c => (
         <div key={c.n}>
-          <span className="pqz-n" style={{ left: mm(c.x), top: mm(c.y), width: mm(FRAME.numW), height: mm(FRAME.rowH) }}>{c.n}{c.multi ? '+' : ''}</span>
+          <span className="pqz-n" style={{ left: mm(c.x), top: mm(c.y), width: mm(FRAME.numW), height: mm(FRAME.rowH) }}>{c.label ?? c.n}{c.multi ? '+' : ''}</span>
           {c.bubbles.map(b => (
             <span key={b.letter} className="pqz-bub" style={{ left: mm(b.cx - g.bub / 2), top: mm(b.cy - g.bub / 2), width: mm(g.bub), height: mm(g.bub) }}>{b.letter}</span>
           ))}

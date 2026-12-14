@@ -13,7 +13,7 @@ import { splitChoices, stripDuplicateChoices } from '@/lib/tasks/choices';
 import { topicsOf, topicInfo, topicLabel, chapterInfo, allCurricula } from '@/lib/tasks/topics';
 import { Chip, Rich, btn, tinyLabel, input } from './ui';
 import { downscaleImage } from '@/lib/quiz/image';
-import { gapWords, matchColumns, matchHorizontal, isPair, taskHtml, labelCells } from '@/lib/tasks/display';
+import { gapWords, matchColumns, matchHorizontal, isPair, taskHtml, labelCells, matchBubbles, MAX_MATCH_BUBBLES } from '@/lib/tasks/display';
 
 const uid = () => crypto.randomUUID();
 
@@ -225,6 +225,19 @@ export default function TaskEditor({ initial, fixedTopic, onSave, onCancel, save
               <Chip active={!horizontal} title="Dva stolpca: pojmi levo, pari desno" onClick={() => setHorizontal(false)}>Navpično</Chip>
               <Chip active={horizontal} title="Dve vrstici: pojmi zgoraj, pari spodaj" onClick={() => setHorizontal(true)}>Vodoravno</Chip>
             </div>
+            {(() => {
+              const tooMany = matchColumns(t.options).right.length > MAX_MATCH_BUBBLES;
+              const on = !t.options?.some(o => o.noAuto);
+              const b = matchBubbles(t.options);
+              return (
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '12px', color: tooMany ? 'var(--muted)' : 'var(--body)', cursor: tooMany ? 'default' : 'pointer', marginBottom: '3px' }}>
+                  <input type="checkbox" checked={on && !tooMany} disabled={tooMany} style={{ marginTop: '2px' }}
+                    onChange={e => up({ options: (t.options ?? []).map(o => ({ ...o, noAuto: e.target.checked ? undefined : true })) })} />
+                  <span>Samodejno točkuj s skeniranjem (krogci v okvirju z odgovori){tooMany ? ` — največ ${MAX_MATCH_BUBBLES} pojmov ${horizontal ? 'spodaj' : 'desno'}, sicer točke vpišeš ročno`
+                    : b ? `: vsaka napaka −0,5 točke; ob vseh napačnih ostane ${String(Math.max(0, t.points - 0.5 * b.rows)).replace('.', ',')} od ${String(t.points).replace('.', ',')} točk` : ''}</span>
+                </label>
+              );
+            })()}
             {(t.options ?? []).map((o, i) => (
               <div key={o.id} style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                 <span style={{ width: '22px', fontSize: '12px', fontWeight: 700, color: 'var(--muted)', textAlign: 'right' }}>{isPair(o) ? `${(t.options ?? []).slice(0, i + 1).filter(isPair).length}.` : ''}</span>

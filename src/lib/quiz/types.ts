@@ -1,4 +1,4 @@
-import type { LabelCell } from '@/lib/tasks/display';
+import type { LabelCell, MatchBubbles } from '@/lib/tasks/display';
 
 /** Kvizi — podatkovni model (glej docs/KVIZI.md). */
 
@@ -63,6 +63,8 @@ export interface OpenQuestion extends QuestionBase {
   html?: string;
   /** naloga »poimenuj«: polja (slika / besedna zveza in pravilen odgovor); vrstni red se na listu lahko premeša */
   label?: LabelCell[];
+  /** povezovanje s samodejnim točkovanjem (krogci v okvirju z odgovori) */
+  match?: MatchBubbles;
   /** vzorčni odgovor / rešitev za učitelja (učenci ga ne vidijo) */
   answer?: string;
   /** prostor za odgovor na natisnjenem listu (mm) */

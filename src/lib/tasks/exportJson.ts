@@ -134,9 +134,9 @@ export function parseTasksJson(text: string): JsonParse {
     if (!KINDS.has(String(t.answer_kind))) res.warnings.push(`${at}: neznana oblika odgovora — uvožena kot odprta`);
     const optionsRaw = Array.isArray(t.options) ? t.options : null;
     const options = optionsRaw
-      ? optionsRaw.filter((o: unknown): o is { id: unknown; text: unknown; match?: unknown; img?: unknown; matchImg?: unknown; dir?: unknown } => !!o && typeof o === 'object')
+      ? optionsRaw.filter((o: unknown): o is { id: unknown; text: unknown; match?: unknown; img?: unknown; matchImg?: unknown; dir?: unknown; noAuto?: unknown } => !!o && typeof o === 'object')
           .map(o => ({ id: str(o.id) ?? crypto.randomUUID(), text: str(o.text) ?? '', ...(str(o.match) ? { match: str(o.match)! } : {}),
-            ...(okImg(o.img) ? { img: okImg(o.img) } : {}), ...(okImg(o.matchImg) ? { matchImg: okImg(o.matchImg) } : {}), ...(o.dir === 'h' ? { dir: 'h' as const } : {}) }))
+            ...(okImg(o.img) ? { img: okImg(o.img) } : {}), ...(okImg(o.matchImg) ? { matchImg: okImg(o.matchImg) } : {}), ...(o.dir === 'h' ? { dir: 'h' as const } : {}), ...(o.noAuto === true ? { noAuto: true } : {}) }))
       : null;
     const diff = numOrNull(t.difficulty), bloom = numOrNull(t.bloom);
     // neznani ključi podpoglavij / poglavij / standardov (npr. iz datoteke, ki jo je pripravil AI) se ne uvozijo

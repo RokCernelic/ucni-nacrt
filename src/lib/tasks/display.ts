@@ -53,6 +53,16 @@ const cell = (mark: string, c: { text: string; img?: string }, plainOnly: boolea
   return [mark, esc(c.text), img].filter(Boolean).join(' ');
 };
 
+/** Samodejno točkovanje povezovanja s krogci: število vrstic (levi pojmi), krogcev v vrstici (desni) in pravilne črke. */
+export interface MatchBubbles { rows: number; opts: number; key: string[] }
+/** Okvir z odgovori ima prostor za največ 6 krogcev (A–F) v vrstici. */
+export const MAX_MATCH_BUBBLES = 6;
+export function matchBubbles(options: TaskOption[] | null): MatchBubbles | undefined {
+  if (options?.some(o => o.noAuto)) return undefined;
+  const { left, right } = matchColumns(options);
+  return left.length && right.length >= 2 && right.length <= MAX_MATCH_BUBBLES ? { rows: left.length, opts: right.length, key: left.map(l => l.letter) } : undefined;
+}
+
 function matchTable(options: TaskOption[] | null, solved: boolean, plainOnly: boolean): string {
   const { left, right } = matchColumns(options);
   if (!left.length) return '';

@@ -33,7 +33,7 @@ export interface PaperInfo {
   items: (LayoutItem & { correct: string[]; points: number })[];
 }
 /** Besedilo naloge za stran z rezultatom (verzija B). */
-export interface PaperText { prompt: string; html?: string; options?: { id: string; text: string }[]; answer?: string; solution?: string }
+export interface PaperText { prompt: string; html?: string; options?: { id: string; text: string }[]; answer?: string; solution?: string; /** povezovanje: pravilne črke naloge B */ key?: string[] }
 export type PaperSession = QuizSession & { paper: PaperInfo | null };
 
 const sols = (items: PrintItem[]) => {
@@ -51,7 +51,7 @@ const textB = (items: PrintItem[], itemsB?: PrintItem[]) => {
   for (const b of itemsB) {
     const x = a.get(b.id);
     if (!x || x.html === b.html) continue;
-    o[b.id] = { prompt: b.prompt, html: b.html, ...(b.choice || b.label ? { options: b.options.map(p => ({ id: p.id, text: p.text })) } : {}), ...(b.answerText ? { answer: b.answerText } : {}), ...(b.solution ? { solution: b.solution } : {}) };
+    o[b.id] = { prompt: b.prompt, html: b.html, ...(b.choice || b.label ? { options: b.options.map(p => ({ id: p.id, text: p.text })) } : {}), ...(b.match ? { key: b.match.key } : {}), ...(b.answerText ? { answer: b.answerText } : {}), ...(b.solution ? { solution: b.solution } : {}) };
   }
   return Object.keys(o).length ? o : undefined;
 };
@@ -84,7 +84,7 @@ export async function createPaperSession(opts: {
   for (const i of opts.items) if (!scanned.has(i.id) && i.points > 0) questions.push({ id: i.id, kind: 'open', manual: true, prompt: i.prompt, points: i.points });
   const paper: PaperInfo = {
     salt, shuffle: opts.shuffleQuestions || opts.shuffleOptions, shuffleQuestions: opts.shuffleQuestions, shuffleOptions: opts.shuffleOptions, ...(opts.orders ? { orders: opts.orders } : {}), ...(opts.variants ? { variants: opts.variants } : {}), ...(sols(opts.items) ? { sols: sols(opts.items) } : {}), ...(ansOf(opts.items) ? { ans: ansOf(opts.items) } : {}), solsFilled: true, bodies: Object.fromEntries(opts.items.map(i => [i.id, i.html])), ...(textB(opts.items, opts.itemsB) ? { textB: textB(opts.items, opts.itemsB) } : {}),
-    items: opts.items.map(i => ({ id: i.id, choice: i.choice, multi: i.multi, ...(i.label ? { label: true } : {}), options: i.options.map(o => ({ id: o.id, text: i.label ? o.text : '', ...(o.keepPlace ? { keepPlace: true } : {}) })), noShuffle: i.noShuffle, correct: i.correct, points: i.points })),
+    items: opts.items.map(i => ({ id: i.id, choice: i.choice, multi: i.multi, ...(i.label ? { label: true } : {}), ...(i.match ? { match: i.match } : {}), options: i.options.map(o => ({ id: o.id, text: i.label ? o.text : '', ...(o.keepPlace ? { keepPlace: true } : {}) })), noShuffle: i.noShuffle, correct: i.correct, points: i.points })),
   };
   const { data, error } = await sb.from('quiz_sessions').insert({
     code: code(), quiz_id: opts.quizId, quiz_title: opts.title || 'Kviz', quiz: { questions },

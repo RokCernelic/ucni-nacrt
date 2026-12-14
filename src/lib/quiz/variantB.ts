@@ -52,6 +52,8 @@ function toItem(c: Task, q: Question, quiz: Quiz, a: PrintItem): PrintItem | nul
     const cells = b.cells.map((x, i) => ({ ...x, id: a.cells![i].id }));
     return { ...b, ...keep, cells, options: cells.map(x => ({ id: x.id, text: x.answer })) };
   }
+  // povezovanje s krogci: okvir z odgovori mora biti enak kot v verziji A
+  if (a.match?.rows !== b.match?.rows || a.match?.opts !== b.match?.opts) return null;
   if (!a.choice) return { ...b, ...keep };
   if (!!a.multi !== !!b.multi || !!a.noShuffle !== !!b.noShuffle || a.options.length !== b.options.length || a.correct.length !== b.correct.length || !b.correct.length) return null;
   const right = b.options.filter(o => b.correct.includes(o.id));

@@ -335,7 +335,7 @@ async function frameImage(layout: SheetLayout, qr: string | null): Promise<Img &
   x.textBaseline = 'middle';
   for (const cell of g.cells) {
     x.fillStyle = '#000'; x.font = `bold ${3 * S}px Arial`; x.textAlign = 'right';
-    x.fillText(`${cell.n}${cell.multi ? '+' : ''}`, (cell.x + FRAME.numW) * S, (cell.y + FRAME.rowH / 2) * S);
+    x.fillText(`${cell.label ?? cell.n}${cell.multi ? '+' : ''}`, (cell.x + FRAME.numW) * S, (cell.y + FRAME.rowH / 2) * S);
     for (const b of cell.bubbles) {
       x.beginPath(); x.arc(b.cx * S, b.cy * S, (g.bub / 2 - 0.175) * S, 0, Math.PI * 2);
       x.strokeStyle = '#000'; x.lineWidth = 0.35 * S; x.stroke();

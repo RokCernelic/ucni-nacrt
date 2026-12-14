@@ -63,9 +63,29 @@ export const choiceIds = (v: string | null | undefined) => (v ?? '').split(',').
 /** Zapis več izbranih možnosti v en odgovor (urejeno, da je primerjava enolična). */
 export const joinChoiceIds = (ids: string[]) => [...new Set(ids)].sort().join(',');
 
+/**
+ * Povezovanje, prebrano s krogci: »m:C,A,,X/C,A,D,B« — označene črke po vrsticah (prazno = brez odgovora, X = več krogcev)
+ * in pravilne črke lista tega učenca (verzija B ima lahko druge).
+ */
+export const matchValue = (marks: string[], key: string[]) => `m:${marks.join(',')}/${key.join(',')}`;
+export function parseMatch(value: string | null | undefined): { marks: string[]; key: string[]; errors: number } | null {
+  if (!value?.startsWith('m:')) return null;
+  const [a, b] = value.slice(2).split('/');
+  if (!b) return null;
+  const marks = a.split(','), key = b.split(',');
+  return { marks, key, errors: key.filter((k, i) => marks[i] !== k).length };
+}
+/** Odbitek za vsako napako (napačen, dvojno označen ali manjkajoč par) pri povezovanju. */
+export const MATCH_PENALTY = 0.5;
+/** Točke povezovanja: točke naloge − 0,5 za vsako napako, najmanj 0; nerešena naloga (nič označeno) je 0. */
+export const matchPoints = (points: number, m: { marks: string[]; errors: number }) =>
+  (m.marks.some(Boolean) ? Math.max(0, points - MATCH_PENALTY * m.errors) : 0);
+
 /** Ročno vpisane točke (natisnjen kviz): število med 0 in največ točk naloge, sicer null. */
 export function manualPoints(q: Question, value: string | null | undefined): number | null {
   if (q.kind !== 'open' || !q.manual || value == null || value === '') return null;
+  const m = parseMatch(value);
+  if (m) return matchPoints(q.points, m);
   const n = parseNumber(value);
   return n === null ? null : Math.max(0, Math.min(q.points, n));
 }

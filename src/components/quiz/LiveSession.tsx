@@ -12,7 +12,7 @@ import {
 } from '@/lib/quiz/sessionApi';
 import { offerPersistentUndo } from '@/lib/undoStore';
 import { setTaskCorrect } from '@/lib/tasks/api';
-import { isCorrect, answerStatus, scoreAnswers, parseNumber, numericValue, choiceIds, isScored, answerFraction, manualPoints } from '@/lib/quiz/scoring';
+import { isCorrect, answerStatus, scoreAnswers, parseNumber, numericValue, choiceIds, isScored, answerFraction, manualPoints, parseMatch } from '@/lib/quiz/scoring';
 import { formatNumber, pointsLabel, studentsLabel } from '@/lib/quiz/format';
 import { sessionResultsCsv, downloadCsv, safeFilename } from '@/lib/quiz/csv';
 import type { Question } from '@/lib/quiz/types';
@@ -138,10 +138,14 @@ function QuestionStats({ q: q0, index, answers, totalStudents, excluded, onToggl
   const pct = answeredCount ? ceilPct((correctCount / answeredCount) * 100) : 0;
   const pctColor = answeredCount === 0 ? 'var(--muted)' : gradeColor(pct);
 
+  // povezovanje, prebrano s krogci: uspešnost po parih
+  const pairStats: { ok: number; n: number }[] = [];
+  for (const a of relevant) parseMatch(a.value)?.key.forEach((k, i) => { const p = (pairStats[i] ??= { ok: 0, n: 0 }); p.n++; if (parseMatch(a.value)!.marks[i] === k) p.ok++; });
+
   const counts = new Map<string, number>();
   for (const a of relevant) {
     // pri vprašanjih z več pravilnimi šteje vsaka izbrana možnost posebej
-    const keys = q.kind === 'mc' && q.multi ? choiceIds(a.value) : [q.kind === 'numeric' ? formatNumber(numericValue(q, a.value) ?? NaN).replace('NaN', a.value) : a.value];
+    const keys = q.kind === 'open' && q.manual && parseMatch(a.value) ? [`${formatNumber(manualPoints(q, a.value) ?? 0)} t.`] : q.kind === 'mc' && q.multi ? choiceIds(a.value) : [q.kind === 'numeric' ? formatNumber(numericValue(q, a.value) ?? NaN).replace('NaN', a.value) : a.value];
     for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
 
@@ -177,6 +181,7 @@ function QuestionStats({ q: q0, index, answers, totalStudents, excluded, onToggl
         </div>
       ) : (
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {pairStats.map((p, i) => <span key={`p${i}`} title={`${i + 1}. par: pravilno povezalo ${p.ok} od ${p.n}`} style={{ padding: '4px 10px', borderRadius: '6px', fontSize: '13px', fontWeight: 600, background: '#f4f2ee', color: gradeColor(ceilPct((p.ok / p.n) * 100)) }}>{i + 1}. par: {ceilPct((p.ok / p.n) * 100)} %</span>)}
           {[...counts.entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => {
             const ok = isCorrect(q, v);
             return (
@@ -245,12 +250,15 @@ function Mark({ q, value, top, right }: { q: Question; value: string | undefined
 /** Celica z ročno vpisanimi točkami (natisnjen kviz, naloge, ki jih skener ne prebere): vpis + Enter ali klik drugam. */
 function ManualCell({ q, value, onSave }: { q: Question; value: string | undefined; onSave: (raw: string) => void }) {
   const p = manualPoints(q, value);
+  const shown = p === null ? '' : formatNumber(p);
+  const m = parseMatch(value);
+  const pairs = m ? `Prebrano: ${m.key.map((k, i) => `${i + 1} – ${m.marks[i] || 'prazno'}${m.marks[i] === k ? ' ✓' : ` (pravilno ${k})`}`).join(', ')}\n` : '';
   const color = p === null ? 'var(--muted)' : p >= q.points - 1e-9 ? 'var(--green-ok)' : p > 0 ? '#b7791f' : '#c0392b';
   return (
     <td style={{ textAlign: 'center', padding: '3px 4px', borderBottom: '1px solid var(--hairline)', background: '#fbfaf6' }}>
-      <input defaultValue={value ? formatNumber(Number(value)) : ''} inputMode="decimal" placeholder={`/${formatNumber(q.points)}`}
-        title={`Točke za to nalogo (0–${formatNumber(q.points)}); prazno = še ni pregledano`}
-        onBlur={e => { if (e.target.value.trim() !== (value ? formatNumber(Number(value)) : '')) onSave(e.target.value.replace(',', '.')); }}
+      <input defaultValue={shown} inputMode="decimal" placeholder={`/${formatNumber(q.points)}`}
+        title={`${pairs}Točke za to nalogo (0–${formatNumber(q.points)}); prazno = še ni pregledano`}
+        onBlur={e => { if (e.target.value.trim() !== shown) onSave(e.target.value.replace(',', '.')); }}
         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         style={{ width: '40px', textAlign: 'center', fontSize: '15px', fontWeight: 700, color, border: '1px solid var(--hairline)', borderRadius: '6px', padding: '4px 2px', background: '#fff', fontFamily: 'var(--font-sans)' }} />
     </td>

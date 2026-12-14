@@ -1,5 +1,5 @@
 import type { Quiz, Question } from './types';
-import { scoreAnswers, choiceIds } from './scoring';
+import { scoreAnswers, choiceIds, manualPoints } from './scoring';
 import { formatNumber } from './format';
 
 function csvField(v: string | number): string {
@@ -17,6 +17,7 @@ export interface ResultRow {
 function answerLabel(q: Question, value: string | undefined): string {
   if (!value) return '';
   if (q.kind === 'mc') return q.multi ? choiceIds(value).map(id => q.options.find(o => o.id === id)?.text ?? id).join(' | ') : q.options.find(o => o.id === value)?.text ?? value;
+  if (q.kind === 'open' && q.manual) { const p = manualPoints(q, value); if (p !== null) return formatNumber(p); }
   return value;
 }
 

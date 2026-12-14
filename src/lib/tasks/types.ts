@@ -15,6 +15,8 @@ export interface TaskOption {
   img?: string; matchImg?: string;
   /** povezovanje: 'h' = vodoravna postavitev (zapisano pri vseh parih; brez = navpično v stolpcih) */
   dir?: 'h';
+  /** povezovanje: brez krogcev v okvirju z odgovori (točke vpiše učitelj); zapisano pri vseh parih */
+  noAuto?: boolean;
 }
 
 export interface Task {

@@ -1,6 +1,6 @@
 'use client';
 
-import { joinChoiceIds, parseNumber } from '@/lib/quiz/scoring';
+import { joinChoiceIds, parseNumber, matchValue, parseMatch, matchPoints } from '@/lib/quiz/scoring';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
@@ -23,6 +23,8 @@ interface Hit {
   chosen: number[][];
   /** naloge, ki jih skener ne prebere: točke vpiše učitelj (n = številka na listu tega učenca) */
   manual: { id: string; n: number; prompt: string; points: number }[];
+  /** povezovanje s krogci: prva celica okvirja (za izbirnimi), pravilne črke tega lista in točke naloge */
+  matches: { id: string; n: number; start: number; key: string[]; points: number }[];
   /** vpisane točke (besedilo polja); `loaded` = prej shranjene vrednosti so naložene */
   manualVals: Record<string, string>;
   manualSaved: Record<string, string> | null;
@@ -185,11 +187,17 @@ export default function PaperScanner() {
                   if (lastSig.current.n >= 2 && !waitMore) {
                     firstSeen.current = { id: '', t: 0 };
                     const nOf = new Map([...layout.choice, ...layout.free].map(c => [c.item.id, c.n]));
-                    const manual = s.session.quiz.questions.filter(q => q.kind === 'open' && q.manual)
+                    const isB = paper.variants?.[tok.studentId] === 'B';
+                    const matches = layout.free.flatMap(c => {
+                      const start = geom.cells.findIndex(x => x.match?.id === c.item.id);
+                      const points = s.session.quiz.questions.find(q => q.id === c.item.id)?.points ?? c.item.points;
+                      return c.item.match && start >= 0 ? [{ id: c.item.id, n: c.n, start, points, key: (isB && paper.textB?.[c.item.id]?.key) || c.item.match.key }] : [];
+                    });
+                    const manual = s.session.quiz.questions.filter(q => q.kind === 'open' && q.manual && !matches.some(m => m.id === q.id))
                       .map(q => ({ id: q.id, n: nOf.get(q.id) ?? 0, prompt: q.prompt, points: q.points })).sort((a, b) => a.n - b.n);
                     setHit({ sessionId: tok.sessionId, studentId: sharedKey ? '' : tok.studentId, name: sharedKey ? '' : st.name, sheetKey: tok.studentId,
                       ...(sharedKey ? { shared: { label: st.name, pupils: s.students.filter(x => !x.student_id.startsWith('__')) } } : {}),
-                      layout, geom, reading, chosen: reading.cells.map(c => c.chosen), manual, manualVals: {}, manualSaved: null, excluded: s.session.quiz.excluded ?? [] });
+                      layout, geom, reading, chosen: reading.cells.map(c => c.chosen), matches, manual, manualVals: {}, manualSaved: null, excluded: s.session.quiz.excluded ?? [] });
                     void loadExcluded(tok.sessionId).then(ex => setHit(h => (h && h.sessionId === tok.sessionId ? { ...h, excluded: ex } : h))).catch(() => {});
                     setScannedAt(null);
                     try { navigator.vibrate?.(60); } catch { /* ignore */ }
@@ -240,6 +248,18 @@ export default function PaperScanner() {
     const ok = correct.length > 0 && ids.length === correct.length && ids.every(id => correct.includes(id));
     return { excluded: hit.excluded.includes(c.item.id), n: c.n, letters: hit.chosen[i].map(k => c.options[k]?.letter).join(''), right: c.options.filter(o => correct.includes(o.id)).map(o => o.letter).join(''), ok, points: c.item.points, uncertain: hit.reading.cells[i].uncertain, nOpts: c.options.length, multi: !!c.item.multi };
   }) : [];
+  // povezovanje: označene črke po vrsticah → točke naloge (−0,5 za vsako napako)
+  const matchOf = (m: Hit['matches'][number]) => {
+    const marks = m.key.map((_, r) => { const ch = hit!.chosen[m.start + r] ?? []; return ch.length > 1 ? 'X' : ch.length ? 'ABCDEFGHIJKL'[ch[0]] : ''; });
+    const value = matchValue(marks, m.key);
+    return { marks, value, gained: matchPoints(m.points, parseMatch(value)!), excluded: hit!.excluded.includes(m.id) };
+  };
+  const matched = hit ? hit.matches.map(m => ({ ...m, ...matchOf(m) })) : [];
+  /** vse vrstice s krogci (izbirne, nato povezovanje) v vrstnem redu okvirja na listu */
+  const bubbleRows = [
+    ...score.map(r => ({ ...r, key: String(r.n) })),
+    ...matched.flatMap(m => m.key.map((k, r) => ({ key: `${m.n}.${r + 1}`, excluded: m.excluded, right: k, ok: m.marks[r] === k, uncertain: hit!.reading.cells[m.start + r].uncertain, nOpts: hit!.geom.cells[m.start + r].bubbles.length, multi: false }))),
+  ];
   const manualOf = (m: { id: string; points: number }) => {
     const raw = hit?.manualVals[m.id]?.trim();
     if (!raw) return null;
@@ -249,12 +269,12 @@ export default function PaperScanner() {
   const manualBad = hit ? hit.manual.filter(m => Number.isNaN(manualOf(m))) : [];
   // izvzete naloge (v rezultatih »Izvzemi iz točkovanja«) ne štejejo
   const manualIn = hit ? hit.manual.filter(m => !hit.excluded.includes(m.id)) : [];
-  const got = score.reduce((s, r) => s + (r.ok && !r.excluded ? r.points : 0), 0) + manualIn.reduce((s, m) => s + (manualOf(m) || 0), 0);
-  const max = score.reduce((s, r) => s + (r.excluded ? 0 : r.points), 0) + manualIn.reduce((s, m) => s + m.points, 0);
+  const got = score.reduce((s, r) => s + (r.ok && !r.excluded ? r.points : 0), 0) + manualIn.reduce((s, m) => s + (manualOf(m) || 0), 0) + matched.reduce((s, m) => s + (m.excluded ? 0 : m.gained), 0);
+  const max = score.reduce((s, r) => s + (r.excluded ? 0 : r.points), 0) + manualIn.reduce((s, m) => s + m.points, 0) + matched.reduce((s, m) => s + (m.excluded ? 0 : m.points), 0);
 
   const toggle = (qi: number, k: number) => setHit(h => {
     if (!h) return h;
-    const multi = !!h.layout.choice[qi].item.multi;
+    const multi = !!h.layout.choice[qi]?.item.multi;
     const cur = h.chosen[qi];
     const next = cur.includes(k) ? cur.filter(x => x !== k) : multi ? [...cur, k].sort() : [k];
     return { ...h, chosen: h.chosen.map((c, i) => (i === qi ? next : c)) };
@@ -296,6 +316,7 @@ export default function PaperScanner() {
         if (!ids.length) return [];
         return [{ questionId: c.item.id, value: c.item.multi ? joinChoiceIds(ids) : ids.length === 1 ? ids[0] : 'X' }];
       });
+      for (const m of matched) if (scored.has(m.id)) answers.push({ questionId: m.id, value: m.value });
       // ročno vpisane točke (prazno = ne spreminjaj; izbrisano polje = pobriši prej shranjene točke)
       for (const m of hit.manual) { const v = manualOf(m); if (v !== null && !Number.isNaN(v)) answers.push({ questionId: m.id, value: String(v) }); }
       const keep = hit.manual.filter(m => manualOf(m) === null).map(m => m.id);
@@ -366,15 +387,15 @@ export default function PaperScanner() {
           <p style={{ fontSize: '13px', color: 'var(--muted)', margin: '0 0 12px' }}>Primerjaj z listom. Tapni črko, da popraviš. Zelena = pravilno, rdeča = napačno, rumena = negotovo branje ali brez odgovora.</p>
           {/* ležeče: kot okvir na listu (4 stolpci, naloge po stolpcih od zgoraj navzdol); pokončno: 2 stolpca */}
           <div style={{ display: 'grid', gridTemplateColumns: turned ? 'repeat(4, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))', gap: turned ? '3px 8px' : '4px 10px' }}>
-            {score.map((r, qi) => {
+            {bubbleRows.map((r, qi) => {
               // barva vrstice = povratna informacija: zelena pravilno, rdeča napačno, rumena negotovo branje ali prazno
               const empty = hit.chosen[qi].length === 0;
               const bg = r.uncertain || empty ? '#fff1d6' : !r.right || r.excluded ? 'transparent' : r.ok ? '#e2f3df' : '#fbe2df';
               const bub = turned ? 23 : 27;
               return (
-              <div key={r.n} title={r.excluded ? 'Izvzeto iz točkovanja' : r.right && !r.ok ? `Pravilno: ${r.right}` : undefined}
+              <div key={r.key} title={r.excluded ? 'Izvzeto iz točkovanja' : r.right && !r.ok ? `Pravilno: ${r.right}` : undefined}
                 style={{ ...(turned ? { gridColumn: Math.floor(qi / hit.geom.rows) + 1, gridRow: (qi % hit.geom.rows) + 1 } : {}), display: 'flex', alignItems: 'center', gap: turned ? '2px' : '3px', padding: turned ? '3px 2px' : '5px 2px', borderRadius: '6px', background: bg, borderBottom: '1px solid var(--hairline)', minWidth: 0, opacity: r.excluded ? 0.45 : 1 }}>
-                <span style={{ width: turned ? '20px' : '24px', flexShrink: 0, textAlign: 'right', fontSize: '13px', fontWeight: 700, marginRight: '2px' }}>{r.n}{r.multi ? '+' : ''}</span>
+                <span style={{ width: turned ? '24px' : '28px', flexShrink: 0, textAlign: 'right', fontSize: '13px', fontWeight: 700, marginRight: '2px' }}>{r.key}{r.multi ? '+' : ''}</span>
                 {Array.from({ length: r.nOpts }, (_, k) => {
                   const on = hit.chosen[qi].includes(k);
                   return (
@@ -388,6 +409,12 @@ export default function PaperScanner() {
               );
             })}
           </div>
+          {matched.length > 0 && (
+            <p style={{ fontSize: '13px', margin: '10px 0 0' }}>
+              {matched.map(m => <span key={m.id} style={{ marginRight: '14px', opacity: m.excluded ? 0.45 : 1 }}>Povezovanje {m.n}: <b>{String(m.gained).replace('.', ',')} / {String(m.points).replace('.', ',')}</b></span>)}
+              <span style={{ color: 'var(--muted)' }}>(−0,5 za vsako napako)</span>
+            </p>
+          )}
           {hit.manual.length > 0 && (
             <div style={{ marginTop: '14px' }}>
               <div style={{ fontSize: '12px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)', margin: '0 0 6px' }}>Točke za ostale naloge (vpiši ročno)</div>

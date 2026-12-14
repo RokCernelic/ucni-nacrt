@@ -4,7 +4,7 @@ import { labelAnswers } from '@/lib/tasks/display';
 import { useEffect, useState } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { paperLayout } from '@/lib/quiz/printSheet';
-import { scoreAnswers, isCorrect, choiceIds, manualPoints } from '@/lib/quiz/scoring';
+import { scoreAnswers, isCorrect, choiceIds, manualPoints, parseMatch } from '@/lib/quiz/scoring';
 import { formatNumber, gradeColor, dateTimeLabel, ceilPct } from '@/lib/quiz/format';
 import { backfillPaperSols, type PaperInfo } from '@/lib/quiz/paperSession';
 import { withManualQuestions } from '@/lib/quiz/sessionApi';
@@ -87,7 +87,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
     const named = c.item.label ? c.options.map(o => (tb?.options?.find(x => x.id === o.id) ?? o).text) : null;
     const sol = named ? (named.some(Boolean) ? labelAnswers(named) : '') : alt != null ? alt : q.kind === 'numeric' ? `${q.correct.replace('.', ',')}${q.tolerance ? ` ± ${formatNumber(q.tolerance)}` : ''}${q.unit ? ` ${q.unit}` : ''}`
       : q.kind === 'open' ? paper.ans?.[c.item.id] || (q.answer ?? '').trim() : '';
-    return sol ? [{ n: c.n, q, sol, prompt: tb?.prompt }] : [];
+    return sol ? [{ n: c.n, q, sol, match: parseMatch(answers[c.item.id]), prompt: tb?.prompt }] : [];
   });
   const classAvg = cls.length ? ceilPct(cls.reduce((t, a) => t + scoreAnswers(quiz, a).percent, 0) / cls.length) : null;
   const label: React.CSSProperties = { fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)', margin: '0 0 12px' };
@@ -208,12 +208,15 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
         <div style={{ ...box, marginTop: '14px' }}>
           <h2 style={label}>Rešitve (številke nalog kot na tvojem listu)</h2>
           <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {freeSols.map(({ n, sol }) => (
+            {freeSols.map(({ n, sol, match }) => (
               <li key={n}>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '15px', color: 'var(--ink)' }}>
                   <b style={{ minWidth: '22px' }}>{n}.</b>
                   <div style={{ flex: 1, padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--green-ok)', fontSize: '14px', whiteSpace: 'pre-wrap' }}>
-                    {/<[a-z][\s\S]*>/i.test(sol) ? <Rich html={sol} /> : sol}
+                    {match ? match.key.map((k, i) => {
+                      const mine = match.marks[i], ok = mine === k;
+                      return <div key={i} style={{ color: ok ? 'var(--green-ok)' : '#c0392b' }}><b>{i + 1} – {k}</b> {ok ? '✓' : mine ? mine === 'X' ? '(označil si več krogcev)' : `(tvoj odgovor: ${mine})` : '(brez odgovora)'}</div>;
+                    }) : /<[a-z][\s\S]*>/i.test(sol) ? <Rich html={sol} /> : sol}
                   </div>
                 </div>
               </li>
