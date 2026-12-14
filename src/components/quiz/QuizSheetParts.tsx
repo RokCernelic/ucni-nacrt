@@ -56,7 +56,7 @@ function applyImgLayout(box: HTMLElement, imgs?: (ImgLayout | null)[]) {
   box.querySelectorAll<HTMLImageElement>('.rich-content img').forEach((img, i) => {
     const L = imgs?.[i];
     img.style.width = L ? `${L.w}mm` : '';
-    img.style.height = L ? 'auto' : '';
+    img.style.height = L ? (L.h ? `${L.h}mm` : 'auto') : '';
     img.style.maxWidth = L ? 'none' : '';
     img.style.maxHeight = L ? 'none' : '';
     img.style.display = L ? 'block' : '';
@@ -66,8 +66,8 @@ function applyImgLayout(box: HTMLElement, imgs?: (ImgLayout | null)[]) {
 }
 
 /**
- * Urejanje slik na listu (urejevalnik kviza): sliko primeš in premakneš; ob spodnjem levem / desnem vogalu jo
- * povečaš ali pomanjšaš (razmerje ostane). Dvoklik = povečava za ogled (ImageZoom).
+ * Urejanje slik na listu (urejevalnik kviza): sliko primeš in premakneš; spodnji vogal jo poveča ali pomanjša
+ * (razmerje ostane, s Shift je prosto), levi / desni rob spremeni le širino, spodnji rob le višino. Dvoklik = povečava za ogled (ImageZoom).
  */
 function useImgEditing(box: React.RefObject<HTMLDivElement | null>, imgs: (ImgLayout | null)[] | undefined, onImg?: (index: number, layout: ImgLayout | null) => void) {
   const imgsRef = useRef(imgs);
@@ -75,17 +75,23 @@ function useImgEditing(box: React.RefObject<HTMLDivElement | null>, imgs: (ImgLa
   useEffect(() => {
     const el = box.current;
     if (!el || !onImg) return;
-    const EDGE = 14; // px od vogala za spreminjanje velikosti
-    const modeAt = (img: HTMLImageElement, e: PointerEvent | MouseEvent): 'move' | 'left' | 'right' => {
+    const EDGE = 14; // px od vogala oz. roba za spreminjanje velikosti (pri majhnih slikah manj, da ostane prostor za premik)
+    type Mode = 'move' | 'left' | 'right' | 'w-left' | 'w-right' | 'height';
+    const CURSOR: Record<Mode, string> = { move: 'move', left: 'nesw-resize', right: 'nwse-resize', 'w-left': 'ew-resize', 'w-right': 'ew-resize', height: 'ns-resize' };
+    const modeAt = (img: HTMLImageElement, e: PointerEvent | MouseEvent): Mode => {
       const r = img.getBoundingClientRect();
-      if (e.clientY > r.bottom - EDGE) { if (e.clientX < r.left + EDGE) return 'left'; if (e.clientX > r.right - EDGE) return 'right'; }
+      const ex = Math.min(EDGE, r.width / 4), ey = Math.min(EDGE, r.height / 4);
+      const l = e.clientX < r.left + ex, rt = e.clientX > r.right - ex;
+      if (e.clientY > r.bottom - ey) return l ? 'left' : rt ? 'right' : 'height';
+      if (l) return 'w-left';
+      if (rt) return 'w-right';
       return 'move';
     };
     const onMove = (e: MouseEvent) => {
       const img = e.target instanceof HTMLImageElement && el.contains(e.target) ? e.target : null;
       if (!img) return;
-      const m = modeAt(img, e);
-      img.style.cursor = m === 'left' ? 'nesw-resize' : m === 'right' ? 'nwse-resize' : 'move';
+      img.style.cursor = CURSOR[modeAt(img, e)];
+      img.title = 'Sredina: premik · vogal spodaj: velikost (Shift: prosto razmerje) · stranski rob: širina · spodnji rob: višina · dvoklik: povečava';
     };
     const onDown = (e: PointerEvent) => {
       const img = e.target instanceof HTMLImageElement && el.contains(e.target) ? e.target : null;
@@ -97,13 +103,17 @@ function useImgEditing(box: React.RefObject<HTMLDivElement | null>, imgs: (ImgLa
       const pxPerMm = (page?.getBoundingClientRect().width ?? 794) / 210; // vse strani in polovice so široke 210 mm
       const ir = img.getBoundingClientRect();
       const rich = img.closest('.rich-content') as HTMLElement;
-      const rr = rich.getBoundingClientRect();
+      // odmik slike se meri od vsebine bloka, v katerem je (odstavek, celica tabele …)
+      const blockEl = (img.closest('p, li, td, th, div') ?? rich) as HTMLElement;
+      const left0 = blockEl.getBoundingClientRect().left + (parseFloat(getComputedStyle(blockEl).paddingLeft) || 0) * pxPerMm * 25.4 / 96;
+      const fixedCell = img.getAttribute('alt') === 'par-h' ? img.closest('td') : null; // enako široki stolpci: slika ostane v svojem
       const qr = el.getBoundingClientRect();
       const cur = imgsRef.current?.[index] ?? null;
-      const start: ImgLayout = cur ?? { w: ir.width / pxPerMm, x: (ir.left - rr.left) / pxPerMm, y: 0 };
+      const start: ImgLayout = cur ?? { w: ir.width / pxPerMm, x: (ir.left - left0) / pxPerMm, y: 0 };
       // meje: od levega roba naloge do desnega roba naloge
-      const minX = -(rr.left - qr.left) / pxPerMm;
-      const maxRight = (qr.right - rr.left) / pxPerMm;
+      const minX = fixedCell ? 0 : -(left0 - qr.left) / pxPerMm;
+      const maxRight = ((fixedCell ?? el).getBoundingClientRect().right - left0) / pxPerMm;
+      const h0 = ir.height / pxPerMm;
       const mode = modeAt(img, e);
       const x0 = e.clientX, y0 = e.clientY;
       let moved = false;
@@ -113,10 +123,16 @@ function useImgEditing(box: React.RefObject<HTMLDivElement | null>, imgs: (ImgLa
         if (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 3) return;
         moved = true;
         let L: ImgLayout;
-        if (mode === 'move') L = { w: start.w, x: Math.max(minX, Math.min(maxRight - start.w, start.x + dx)), y: Math.max(-5, start.y + dy) };
-        else if (mode === 'right') L = { ...start, w: Math.max(10, Math.min(maxRight - start.x, start.w + dx)) };
-        else { const nx = Math.max(minX, Math.min(start.x + start.w - 10, start.x + dx)); L = { ...start, x: nx, w: start.w + (start.x - nx) }; }
-        onImg(index, { w: round(L.w), x: round(L.x), y: round(L.y) });
+        if (mode === 'move') L = { ...start, x: Math.max(minX, Math.min(maxRight - start.w, start.x + dx)), y: Math.max(-5, start.y + dy) };
+        else if (mode === 'height') L = { ...start, h: Math.max(5, h0 + dy) };
+        else {
+          if (mode === 'right' || mode === 'w-right') L = { ...start, w: Math.max(5, Math.min(maxRight - start.x, start.w + dx)) };
+          else { const nx = Math.max(minX, Math.min(start.x + start.w - 5, start.x + dx)); L = { ...start, x: nx, w: start.w + (start.x - nx) }; }
+          if (mode === 'w-left' || mode === 'w-right') L.h = h0;
+          else if (ev.shiftKey) L.h = Math.max(5, h0 + dy);
+          else if (start.h) L.h = start.h * L.w / start.w; // že raztegnjena slika ohrani svoje razmerje
+        }
+        onImg(index, { w: round(L.w), x: round(L.x), y: round(L.y), ...(mode === 'move' ? (start.h ? { h: start.h } : {}) : L.h ? { h: round(L.h) } : {}) });
       };
       const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
       window.addEventListener('pointermove', move);

@@ -30,7 +30,8 @@ interface QuestionBase {
 }
 
 /** Velikost in položaj slike znotraj naloge na listu (mm): `w` širina, `x` odmik levo/desno, `y` odmik gor/dol. */
-export interface ImgLayout { w: number; x: number; y: number }
+/** `h` je zapisana le, kadar je slika raztegnjena (spremenjeno razmerje); sicer višina sledi širini */
+export interface ImgLayout { w: number; x: number; y: number; h?: number }
 
 export interface McQuestion extends QuestionBase {
   kind: 'mc';

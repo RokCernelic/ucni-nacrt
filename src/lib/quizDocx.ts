@@ -90,9 +90,9 @@ const cellBorder = { style: BorderStyle.SINGLE, size: 4, color: '888888' };
 
 /**
  * Pretvori (očiščen) HTML v bloke. `prefix`: teksti pred prvim odstavkom (številka naloge); `indent`: levi zamik (mm);
- * `imgs`: naložene slike po src; `imgW`: širine slik (mm) iz urejevalnika lista, po vrsti slik.
+ * `imgs`: naložene slike po src; `imgL`: velikosti slik (mm) iz urejevalnika lista, po vrsti slik.
  */
-function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: number; imgs: Map<string, Img>; imgW?: (number | undefined)[]; maxW?: number }): Block[] {
+function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: number; imgs: Map<string, Img>; imgL?: ({ w: number; h?: number } | null)[]; maxW?: number }): Block[] {
   const root = new DOMParser().parseFromString(`<div>${sanitizeRichHtml(html).html}</div>`, 'text/html').body.firstElementChild!;
   const out: Block[] = [];
   let runs: ParagraphChild[] = [];
@@ -124,12 +124,12 @@ function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: numbe
     if (tag === 'br') { runs.push(new TextRun({ break: 1 })); return; }
     if (tag === 'img') {
       const img = o.imgs.get(el.getAttribute('src') ?? '');
-      const wantMm = o.imgW?.[imgIndex++];
+      const L = o.imgL?.[imgIndex++];
       if (!img) return;
       // slika v paru (povezovanje): največ 28 mm visoka, kot na listu
       const pairMax = /^par(-h)?$/.test(el.getAttribute('alt') ?? '') ? Math.min(45, (28 * img.w) / img.h) : 120;
-      const wMm = Math.min(maxW, wantMm ?? Math.min(maxW, (img.w * 25.4) / 96, pairMax));
-      const w = mmPx(wMm), h = (w * img.h) / img.w;
+      const wMm = Math.min(maxW, L?.w ?? Math.min(maxW, (img.w * 25.4) / 96, pairMax));
+      const w = mmPx(wMm), h = L?.h ? (w * L.h) / L.w : (w * img.h) / img.w;
       runs.push(new ImageRun({ type: img.type, data: img.data, transformation: { width: Math.round(w), height: Math.round(h) } }));
       return;
     }
@@ -159,7 +159,10 @@ function htmlBlocks(html: string, o: { prefix?: ParagraphChild[]; indent?: numbe
         rows: rows.map(r => new TableRow({
           children: Array.from(r.children).map(c => {
             const span = Number(c.getAttribute('colspan')) || 1;
-            const inner = htmlBlocks(c.innerHTML, { imgs: o.imgs, maxW: colW * span - 2 });
+            const n = c.querySelectorAll('img').length;
+            const imgL = o.imgL?.slice(imgIndex, imgIndex + n);
+            imgIndex += n;
+            const inner = htmlBlocks(c.innerHTML, { imgs: o.imgs, imgL, maxW: colW * span - 2 });
             const kids = inner.length ? inner : [new Paragraph({ children: [] })];
             return new TableCell({
               columnSpan: span > 1 ? span : undefined,
@@ -205,7 +208,7 @@ const imgSrcs = (html: string) => [...html.matchAll(/<img[^>]+src="([^"]+)"/gi)]
 const numPrefix = (n: number) => [run(`${n}. `, { bold: true })];
 
 function choiceBlocks(c: SheetItem<PrintItem>, imgs: Map<string, Img>, width = PAGE_TEXT_MM): Block[] {
-  const blocks = htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgW: c.item.imgs?.map(x => x?.w), maxW: width });
+  const blocks = htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgL: c.item.imgs, maxW: width });
   const optRuns = (text: string) => inlineRuns(optHtml(text));
   const plain = (t: string) => t.replace(/<[^>]*>/g, '');
   const inlineOpts = c.options.length > 0 && c.options.every(x => plain(x.text).length <= 18) && c.options.reduce((n, x) => n + plain(x.text).length, 0) <= 56;
@@ -282,7 +285,7 @@ async function buildSheetDocx(o: { title: string; items: PrintItem[]; choiceFirs
       body.push(...bl);
       if (!hidePoints) body.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: ptsRun, spacing: { after: 0 } }));
     } else {
-      body.push(...htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgW: c.item.imgs?.map(x => x?.w) }));
+      body.push(...htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgL: c.item.imgs }));
       // prostor za odgovor: prazne vrstice (≈ 7 mm na vrstico)
       const lines = Math.max(1, Math.round((c.item.space || 15) / 7));
       for (let i = 0; i < lines; i++) body.push(new Paragraph({ children: [], spacing: { after: 0 } }));
@@ -403,7 +406,7 @@ export async function buildPrintDocx(o: {
     }
     for (const c of sh.layout.free) {
       const ptsRun: ParagraphChild[] = c.item.hidePoints ? [] : [new TextRun({ text: '\t', font: FONT }), run(`___ / ${pts(c.item.points)}`, { bold: true }, 20)];
-      const bl = htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgW: c.item.imgs?.map(x => x?.w) });
+      const bl = htmlBlocks(c.item.html, { prefix: numPrefix(c.n), imgs, imgL: c.item.imgs });
       if (!usedBreak && si > 0) body.push(new Paragraph({ ...brk(), children: [] }));
       if (ptsRun.length) body.push(new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: right }], spacing: { after: 0 }, children: ptsRun }));
       body.push(...bl);
