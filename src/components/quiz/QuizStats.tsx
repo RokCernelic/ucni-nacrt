@@ -42,7 +42,6 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
   const sessionId = embedQuiz ? null : search.get('s');
   /** izvedba je bila odprta iz podmenija Kvizi: povezava nazaj vodi tja */
   const fromLibrary = search.get('od') === 'kvizi';
-  const [showEmpty, setShowEmpty] = useState(false);
   const [openQuizzes, setOpenQuizzes] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem('rezultati-odprti') ?? '[]')); } catch { return new Set(); }
   });
@@ -129,7 +128,6 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
     const m = new Map<string, typeof rows>();
     for (const r of rows) {
       if (selected && r.key !== selected) continue;
-      if (!showEmpty && !r.people && !r.open) continue; // izvedbe brez rezultatov (npr. poskusni tisk) skrite
       m.set(r.key, [...(m.get(r.key) ?? []), r]);
     }
     return [...m.entries()].map(([key, rs]) => {
@@ -142,7 +140,7 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
       return { key, folderId, created, rows: rs, title: rs[0].s.quiz_title, people, avg: people ? ceilPct(sum / people) : null,
         classes: [...new Set(rs.map(r => r.s.class_name))], live: rs.some(r => r.live), open: rs.some(r => r.open), deleted: rs[0].deleted };
     }).sort((a, b) => b.created - a.created);
-  }, [rows, selected, showEmpty, lib.quizzes]);
+  }, [rows, selected, lib.quizzes]);
 
   if (embedQuiz && (error || !data)) return <p style={{ margin: 0, fontFamily: 'var(--font-sans)', fontSize: '13px', padding: '6px 0', color: error ? '#c0392b' : 'var(--muted)' }}>{error ?? 'Nalagam rezultate …'}</p>;
   if (loading) return null;
@@ -307,20 +305,7 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
   }
 
   const runRow: React.CSSProperties = { padding: '10px 0', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' };
-  const listTop = (
-    <>
-        {(() => {
-          const empty = rows.filter(r => (!selected || r.key === selected) && !r.people && !r.open).length;
-          return empty > 0 && (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--muted)', cursor: 'pointer', marginBottom: '4px' }}>
-              <input type="checkbox" checked={showEmpty} onChange={e => setShowEmpty(e.target.checked)} />
-              pokaži tudi izvedbe brez rezultatov ({empty}) — npr. poskusni tiski, ki niso bili skenirani
-            </label>
-          );
-        })()}
-        {groups.length === 0 && <p style={{ color: 'var(--muted)', fontSize: embedQuiz ? '13px' : '14px', ...(embedQuiz ? { margin: 0 } : {}) }}>{selected ? 'Ta kviz še ni bil rešen.' : 'Noben kviz še ni bil rešen.'}</p>}
-    </>
-  );
+  const listTop = groups.length === 0 && <p style={{ color: 'var(--muted)', fontSize: embedQuiz ? '13px' : '14px', ...(embedQuiz ? { margin: 0 } : {}) }}>{selected ? 'Ta kviz še ni bil izveden.' : 'Noben kviz še ni bil izveden.'}</p>;
   if (embedQuiz) return <div style={{ fontFamily: 'var(--font-sans)', display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 0' }}>{listTop}{groups.map(g => renderGroup(g))}</div>;
   return (
     <div>
