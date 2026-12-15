@@ -23,7 +23,7 @@ export function SheetHead({ sheet: sh, title, className, placeholder, suffix }: 
       <span className="pqz-meta">{placeholder && sh.name ? 'DATUM' : todayLabel()}</span>
       <span className="pqz-name">{sh.name ?? 'Ime in priimek: ______________________'}</span>
       {/* nad QR kodo (desno v okvirju) */}
-      {sh.qr && !sh.shared && <span className="pqz-scanhint"><b>↓</b> Poskeniraj kodo za rezultate <b>↓</b></span>}
+      {sh.qr && <span className="pqz-scanhint"><b>↓</b> Poskeniraj kodo za {sh.shared ? 'rešitve' : 'rezultate'} <b>↓</b></span>}
     </header>
   );
 }

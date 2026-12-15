@@ -16,6 +16,8 @@ type Result =
   | { status: 'not_found' }
   | { status: 'open'; title: string }
   | { status: 'ended'; title: string; className: string; name: string; createdAt: string; quiz: { questions: Question[]; excluded?: string[] }; paper: PaperInfo; answers: Record<string, string>;
+      /** skupni list brez imena: le rešitve, brez osebnega rezultata */
+      shared?: boolean;
       /** anonimni odgovori vseh sodelujočih učencev (za povprečje razreda in porazdelitev); starejša različica funkcije jih nima */
       classAnswers?: Record<string, string>[] };
 
@@ -63,6 +65,8 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
   const rows = lay.choice.map(c => ({ c, q: byId.get(c.item.id) as McQuestion | undefined })).filter((r): r is { c: typeof r.c; q: McQuestion } => !!r.q && r.q.kind === 'mc');
   const sc = scoreAnswers(quiz, answers);
   /** list tega učenca ni bil skeniran: prazna vrstica (– / največ točk), ostalo kot pri drugih */
+  const shared = !!res.shared;
+  const sheetVariant = paper.variants?.[studentId];
   const took = Object.keys(answers).length > 0;
   /** ročno točkovane naloge, ki jih učitelj še ni pregledal: rezultat še ni dokončen */
   const pending = took ? manualCells.filter(({ q }) => !quiz.excluded?.includes(q.id) && manualPoints(q, answers[q.id]) === null).map(m => m.c.n) : [];
@@ -98,15 +102,15 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
     <div style={{ minHeight: '100vh', background: 'var(--surface, #f4f2ee)', fontFamily: 'var(--font-sans)' }}>
       <div style={{ background: 'var(--forest)', padding: '22px 16px 20px' }}>
         <div style={{ maxWidth: '760px', margin: '0 auto' }}>
-          <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '34px', fontWeight: 300, color: '#fff', lineHeight: 1, margin: 0, letterSpacing: '0.06em' }}>REZULTATI</h1>
+          <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '34px', fontWeight: 300, color: '#fff', lineHeight: 1, margin: 0, letterSpacing: '0.06em' }}>{shared ? 'REŠITVE' : 'REZULTATI'}</h1>
           <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.7)', margin: '8px 0 0' }}>{res.title} · {res.className} · {dateTimeLabel(res.createdAt)}</p>
         </div>
       </div>
       <div style={{ padding: '16px 14px 40px' }}>
       <div style={box}>
-        <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '28px', fontWeight: 400, color: 'var(--ink)', margin: '0 0 10px' }}>{res.name}</h2>
+        <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '28px', fontWeight: 400, color: 'var(--ink)', margin: '0 0 10px' }}>{shared ? (sheetVariant && sheetVariant !== 'X' ? `Rešitve za list ${sheetVariant}` : 'Rešitve') : res.name}</h2>
         <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', marginBottom: '14px' }}>
-          <div>
+          {!shared && <div>
             <div style={{ fontSize: '11px', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Tvoj rezultat</div>
             <div style={{ fontSize: '22px', fontVariantNumeric: 'tabular-nums' }}>
               {took ? (<>
@@ -116,7 +120,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
                 <span style={{ color: 'var(--muted)' }}>– / {formatNumber(sc.maxPoints)} <span style={{ fontSize: '13px' }}>(rezultat še ni vnesen)</span></span>
               )}
             </div>
-          </div>
+          </div>}
           {classAvg !== null && (
             <div>
               <div style={{ fontSize: '11px', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Povprečje razreda</div>
@@ -126,7 +130,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
         </div>
         {!took && (
           <p style={{ fontSize: '14px', color: '#1f4f8a', background: '#e9f1fb', border: '1px solid #c8d6e8', borderRadius: 'var(--r-sm)', padding: '8px 12px', margin: '0 0 12px', lineHeight: 1.5 }}>
-            Tvoj rezultat še ni vnesen — preveri kasneje z isto QR kodo. Spodaj so že <b>pravilni odgovori za tvoj list</b> (številke in črke so take kot na tvojem listu) — preveri se sam.
+            {shared ? 'Ta list nima imena, zato tvojega rezultata tu ni — pove ti ga učitelj. Spodaj so ' : 'Tvoj rezultat še ni vnesen — preveri kasneje z isto QR kodo. Spodaj so že '}<b>pravilni odgovori za tvoj list</b> (številke in črke so take kot na tvojem listu) — preveri se sam.
           </p>
         )}
         {pending.length > 0 && (
