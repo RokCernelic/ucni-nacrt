@@ -5,6 +5,8 @@ import { backfillPaperSols } from '@/lib/quiz/paperSession';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
+import { useMasterClasses } from '@/hooks/useMasterClasses';
+import { withSchool } from '@/lib/quiz/classLabel';
 import { useQuizLibrary } from '@/hooks/useQuizLibrary';
 import type { QuizFolder } from '@/lib/quiz/types';
 import { loadAllHistory, joinStatsChannel, isLive, participated, type QuizSession, type SessionStudent, type SessionAnswer } from '@/lib/quiz/sessionApi';
@@ -34,6 +36,7 @@ function FolderIcon() {
 export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
   const { user, loading } = useAuth();
   const lib = useQuizLibrary();
+  const { classes: myClasses } = useMasterClasses();
   const search = useSearchParams();
   const selected = embedQuiz ?? search.get('k');
   const sessionId = embedQuiz ? null : search.get('s');
@@ -87,7 +90,8 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
   // vsaka izvedba (seja) je svoj vnos: končane, nezaključene in tekoče
   const rows = useMemo(() => {
     if (!data) return [];
-    return [...data.sessions].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(s => {
+    return [...data.sessions].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(raw => {
+      const s = withSchool(raw, myClasses); // razred s šolo, če je šol več
       const ans = data.answersBySession.get(s.id) ?? [];
       const by = new Map<string, Record<string, string>>();
       for (const a of ans) by.set(a.student_id, { ...(by.get(a.student_id) ?? {}), [a.question_id]: a.value });
@@ -110,7 +114,7 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
         scoringChanged,
       };
     });
-  }, [data, lib.loaded, lib.quizzes]);
+  }, [data, lib.loaded, lib.quizzes, myClasses]);
   // natisnjeni kvizi brez shranjenih rešitev (starejši): dodaj jih iz baze nalog, da jih učenci vidijo na strani z rezultatom
   const filledRef = useRef(new Set<string>());
   useEffect(() => {

@@ -5,6 +5,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import { useAuth } from '@/hooks/useAuth';
+import { useMasterClasses } from '@/hooks/useMasterClasses';
+import { withSchool } from '@/lib/quiz/classLabel';
 import { useQuizLibrary } from '@/hooks/useQuizLibrary';
 import {
   loadSession, updateSession, deleteSession, resetStudentResult, snapshotSession, restoreSessionSnapshot, syncSessionScoring, resolveDevice, joinChannel, isLive, participated, setManualPoints, setQuestionExcluded, setQuestionCorrect, sameTask, applyCorrectFix, TEACHER_NAME,
@@ -647,7 +649,7 @@ export function SessionResults({ session, students, answers, teacher, teacherAns
                 <span style={{ flex: 1 }} />
                 <span style={{ width: '120px', textAlign: 'center' }}>vse izvedbe</span>
                 <span style={{ minWidth: '48px', textAlign: 'right' }}>skupaj</span>
-                <span style={{ minWidth: '64px', textAlign: 'right' }}>{session.class_name}</span>
+                <span style={{ minWidth: '64px', textAlign: 'right' }} title={session.class_name}>{session.class_base ?? session.class_name}</span>
               </div>
             )}
             {questions.map((q, i) => { const own = perQuestion.get(q.id); const p = overall ? overall.perQuestion.get(q.id) ?? null : own; return (
@@ -689,6 +691,7 @@ export function SessionResults({ session, students, answers, teacher, teacherAns
 }
 
 export default function LiveSession({ sessionId }: { sessionId: string }) {
+  const { classes: myClasses } = useMasterClasses();
   const { user, loading } = useAuth();
   const [session, setSession] = useState<QuizSession | null>(null);
   const [students, setStudents] = useState<SessionStudent[]>([]);
@@ -815,7 +818,7 @@ export default function LiveSession({ sessionId }: { sessionId: string }) {
             <button onClick={endSession} style={{ fontSize: '12px', fontWeight: 500, color: '#c0392b', background: 'transparent', border: '1px solid #e0b4ae', borderRadius: 'var(--r-sm)', padding: '5px 12px', cursor: 'pointer' }}>Končaj sejo</button>
           </div>
         )}
-        <SessionResults session={session} students={students} answers={answers} teacher={teacher} teacherAnswers={teacherAnswers} />
+        <SessionResults session={withSchool(session, myClasses)} students={students} answers={answers} teacher={teacher} teacherAnswers={teacherAnswers} />
       </>
     );
   }

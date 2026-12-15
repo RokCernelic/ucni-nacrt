@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { loadActiveSessions, updateSession, type ActiveSession } from '@/lib/quiz/sessionApi';
 import { studentsLabel } from '@/lib/quiz/format';
+import { useMasterClasses } from '@/hooks/useMasterClasses';
+import { withSchool } from '@/lib/quiz/classLabel';
 import { useQuizLibrary } from '@/hooks/useQuizLibrary';
 
 const fmtTime = (iso: string) => {
@@ -18,7 +20,9 @@ export default function ActiveSessions() {
   const lib = useQuizLibrary();
   /** trenutno ime kviza (po preimenovanju), sicer ime ob začetku seje */
   const titleOf = (a: ActiveSession) => lib.quizzes.find(q => q.id === a.session.quiz_id)?.title || a.session.quiz_title;
-  const [items, setItems] = useState<ActiveSession[] | null>(null);
+  const { classes: myClasses } = useMasterClasses();
+  const [rawItems, setItems] = useState<ActiveSession[] | null>(null);
+  const items = rawItems && rawItems.map(a => ({ ...a, session: withSchool(a.session, myClasses) }));
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {

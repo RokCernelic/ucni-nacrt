@@ -22,6 +22,8 @@ export interface QuizSession {
   quiz: { questions: Question[]; excluded?: string[] };
   class_id: string;
   class_name: string;
+  /** le za prikaz (ni v bazi): razred brez šole, ko je `class_name` dopolnjen s šolo (glej classLabel.ts) */
+  class_base?: string;
   mode: SessionMode;
   shuffle: boolean;
   show_solutions: boolean;

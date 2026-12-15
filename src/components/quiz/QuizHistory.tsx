@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
+import { useMasterClasses } from '@/hooks/useMasterClasses';
+import { withSchool } from '@/lib/quiz/classLabel';
 import { useQuizLibrary } from '@/hooks/useQuizLibrary';
 import { loadQuizHistory, isLive, participated, type QuizSession } from '@/lib/quiz/sessionApi';
 import { scoreAnswers } from '@/lib/quiz/scoring';
@@ -21,7 +23,8 @@ export function QuizHistoryBody({ quizTitle, data, back = { href: '/kvizi', labe
   quizTitle: string; data: HistoryData; back?: { href: string; label: string }; note?: string;
 }) {
   // seje, ki še tečejo, so na strani Kvizi pod »Aktivne seje«
-  const sessions = data.sessions.filter(s => !isLive(s));
+  const { classes: myClasses } = useMasterClasses();
+  const sessions = data.sessions.filter(s => !isLive(s)).map(s => withSchool(s, myClasses));
   const avgPercentFor = (sessionId: string) => {
     const s = data.studentsBySession.get(sessionId) ?? [];
     const a = data.answersBySession.get(sessionId) ?? [];
