@@ -118,7 +118,8 @@ export default function QuizLibrary() {
   };
   if (loading || !lib.loaded) return null;
 
-  const sortQuizzes = (list: Quiz[]) => [...list].sort((a, b) => (b.lastUsedAt ?? b.updatedAt) - (a.lastUsedAt ?? a.updatedAt));
+  // po datumu nastanka, najnovejši zgoraj
+  const sortQuizzes = (list: Quiz[]) => [...list].sort((a, b) => b.createdAt - a.createdAt);
   const quizzesIn = (folderId: string | null) => sortQuizzes(lib.quizzes.filter(q => q.folderId === folderId));
   const foldersIn = (parentId: string | null) => lib.folders.filter(f => f.parentId === parentId).sort((a, b) => a.name.localeCompare(b.name, 'sl'));
   const allFolders = flatFolders(lib.folders);

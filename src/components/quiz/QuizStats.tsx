@@ -11,7 +11,7 @@ import { loadAllHistory, joinStatsChannel, isLive, participated, type QuizSessio
 import { scoreAnswers, isScored, answerFraction } from '@/lib/quiz/scoring';
 import { SessionResults } from './LiveSession';
 import ResultsPrintSheet from './ResultsPrint';
-import RoundToggle, { DONE_BG } from '@/components/RoundToggle';
+import RoundToggle, { DONE_BG, ChevronIcon } from '@/components/RoundToggle';
 import { readResultsSort } from '@/lib/quiz/resultsSort';
 import { createPortal } from 'react-dom';
 import { ceilPct, questionsLabel, pointsLabel, dateTimeLabel } from '@/lib/quiz/format';
@@ -120,7 +120,7 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
     void (async () => { for (const x of todo) await backfillPaperSols(x.id); })();
   }, [rows]);
 
-  // izvedbe istega kviza so ugnezdene pod kviz (razpri / skrij); kviz z najnovejšo izvedbo na vrhu
+  // izvedbe istega kviza so ugnezdene pod kviz (razpri / skrij); kvizi po datumu nastanka, najnovejši zgoraj (kot v podmeniju Kvizi)
   const groups = useMemo(() => {
     const m = new Map<string, typeof rows>();
     for (const r of rows) {
@@ -133,9 +133,11 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
       const sum = rs.reduce((t, r) => t + (r.avg ?? 0) * r.people, 0);
       const quizId = rs[0].s.quiz_id;
       const folderId = (quizId && lib.quizzes.find(q => q.id === quizId)?.folderId) || null;
-      return { key, folderId, rows: rs, title: rs[0].s.quiz_title, people, avg: people ? ceilPct(sum / people) : null,
+      // izbrisan kviz nima več datuma nastanka: velja njegova prva izvedba
+      const created = rs[0].quizCreated ?? Date.parse(rs[rs.length - 1].s.created_at);
+      return { key, folderId, created, rows: rs, title: rs[0].s.quiz_title, people, avg: people ? ceilPct(sum / people) : null,
         classes: [...new Set(rs.map(r => r.s.class_name))], live: rs.some(r => r.live), open: rs.some(r => r.open), deleted: rs[0].deleted };
-    });
+    }).sort((a, b) => b.created - a.created);
   }, [rows, selected, showEmpty, lib.quizzes]);
 
   if (embedQuiz && (error || !data)) return <p style={{ margin: 0, fontFamily: 'var(--font-sans)', fontSize: '13px', padding: '6px 0', color: error ? '#c0392b' : 'var(--muted)' }}>{error ?? 'Nalagam rezultate …'}</p>;
@@ -144,15 +146,17 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
   if (error) return <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px' }}><p style={{ color: '#c0392b', fontFamily: 'var(--font-sans)' }}>{error}</p></div>;
   if (!data) return <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px', fontFamily: 'var(--font-sans)', color: 'var(--muted)' }}>Nalagam …</div>;
 
-  const renderGroup = (g: (typeof groups)[number]) => {
+  /** Levi odmik vrstice: vsebina podmape je zamaknjena, sicer so vrstice poravnane kot v učnem načrtu. */
+  const indent = (depth: number) => 20 + depth * 24;
+  const renderGroup = (g: (typeof groups)[number], depth = 0) => {
           const isOpen = !!selected || openQuizzes.has(g.key);
           return (
-            <div key={g.key} style={embedQuiz ? undefined : { border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', background: 'var(--canvas)', overflow: 'hidden' }}>
+            <div key={g.key} style={embedQuiz ? undefined : { borderBottom: '1px solid var(--hairline)', background: !g.open ? DONE_BG : 'var(--canvas)', transition: 'background 0.2s' }}>
               {!embedQuiz && <div onClick={() => !selected && toggleQuiz(g.key)}
-                style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '12px 16px', cursor: selected ? 'default' : 'pointer', background: !g.open ? DONE_BG : 'transparent', transition: 'background 0.2s' }}>
-                <RoundToggle open={isOpen} done={!g.open} />
-                <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                  <div style={{ fontFamily: 'var(--font-serif)', fontSize: '20px', fontWeight: 400, letterSpacing: '0.01em', color: !g.open ? 'var(--green-ok)' : 'var(--ink)' }}>
+                style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: `11px 20px 11px ${indent(depth)}px`, cursor: selected ? 'default' : 'pointer' }}>
+                <span style={{ color: !g.open ? 'var(--green-ok)' : 'var(--forest)', flexShrink: 0, alignSelf: 'flex-start', marginTop: '2px', display: 'flex' }}><ChevronIcon open={isOpen} /></span>
+                <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+                  <div style={{ fontSize: '13px', fontWeight: 500, color: !g.open ? 'var(--green-ok)' : 'var(--ink)' }}>
                     {g.title}{g.deleted && <span style={{ fontSize: '11px', fontWeight: 500, color: '#b7791f', marginLeft: '8px' }}>izbrisan kviz</span>}
                     {g.live ? <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--green-ok)', marginLeft: '8px' }}>● v teku</span>
                       : g.open ? <span style={{ fontSize: '11px', fontWeight: 600, color: '#b7791f', marginLeft: '8px' }}>nezaključeno</span>
@@ -162,13 +166,13 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
                     {g.rows.length} {g.rows.length === 1 ? 'izvedba' : g.rows.length === 2 ? 'izvedbi' : g.rows.length < 5 ? 'izvedbe' : 'izvedb'} · {g.classes.join(', ')} · nazadnje {dateTimeLabel(g.rows[0].s.created_at)}
                   </div>
                 </div>
-                <div style={{ fontSize: '13px', color: 'var(--muted)' }}>{g.people} rezultatov</div>
+                <div style={{ fontSize: '13px', color: 'var(--muted)' }}>Rezultatov: {g.people}</div>
                 <div style={{ fontSize: '20px', fontWeight: 700, color: pctColor(g.avg), minWidth: '64px', textAlign: 'right' }}>{g.avg === null ? '—' : `${g.avg} %`}</div>
               </div>}
               {isOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: embedQuiz ? 0 : '6px', ...(embedQuiz ? {} : { padding: '8px 12px 12px 34px', borderTop: '1px solid var(--hairline)' }) }}>
+                <div style={{ display: 'flex', flexDirection: 'column', ...(embedQuiz ? {} : { padding: `0 20px 6px ${indent(depth) + 24}px`, borderTop: '1px solid var(--hairline)', background: '#fafaf8' }) }}>
                   {g.rows.some(r => r.people > 0) && (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap', ...(embedQuiz ? { padding: '6px 0 8px' } : {}) }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap', padding: '6px 0 8px' }}>
                       {embedQuiz && <span style={{ flex: '1 1 auto', fontSize: '13px', color: 'var(--muted)' }}>Rezultatov: {g.people} · povprečje <b style={{ color: pctColor(g.avg) }}>{g.avg === null ? '—' : `${g.avg} %`}</b></span>}
                       <label title="Na izpisu namesto imena in priimka okrajšave (npr. Janez Lojze Novak → JL. No.)"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--muted)', cursor: 'pointer' }}>
@@ -194,10 +198,10 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
                     </div>,
                     document.body,
                   )}
-                  {g.rows.map(r => (
-              <Link key={r.s.id} href={`/kvizi/statistika?${selected ? `k=${encodeURIComponent(selected)}&` : ''}s=${r.s.id}${embedQuiz ? '&od=kvizi' : ''}`} style={embedQuiz ? { ...card, background: 'transparent', border: 'none', borderTop: '1px solid var(--hairline)', borderRadius: 0, padding: '10px 0' } : card}>
+                  {g.rows.map((r, i) => (
+              <Link key={r.s.id} href={`/kvizi/statistika?${selected ? `k=${encodeURIComponent(selected)}&` : ''}s=${r.s.id}${embedQuiz ? '&od=kvizi' : ''}`} style={{ ...runRow, borderTop: i || g.rows.some(x => x.people > 0) ? '1px solid var(--hairline)' : 'none' }}>
                 <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                  <div style={{ fontSize: embedQuiz ? '13px' : '14px', fontWeight: embedQuiz ? 500 : 600, color: 'var(--ink)' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--ink)' }}>
                     {r.s.class_name} · {dateTimeLabel(r.s.created_at)}
                     {r.live ? <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--green-ok)', marginLeft: '8px' }}>● v teku</span>
                       : r.open ? <span style={{ fontSize: '11px', fontWeight: 600, color: '#b7791f', marginLeft: '8px' }}>nezaključeno</span>
@@ -241,9 +245,9 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
     // mapa je zaključena, ko so zaključene vse izvedbe vseh kvizov v njej (tudi v podmapah)
     const done = !groups.some(g => g.folderId && folderIds.has(g.folderId) && inFolder(g.folderId, f.id) && g.open);
     return (
-      <div key={f.id} style={{ border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', background: depth ? 'transparent' : 'var(--canvas)', overflow: 'hidden' }}>
+      <div key={f.id} style={isOpen ? undefined : { borderBottom: '1px solid var(--hairline)' }}>
         <div onClick={() => toggleFolder(f.id)}
-          style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', cursor: 'pointer', background: done ? DONE_BG : 'transparent', transition: 'background 0.2s' }}>
+          style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: `16px 20px 16px ${indent(depth)}px`, cursor: 'pointer', background: done ? DONE_BG : 'transparent', transition: 'background 0.2s' }}>
           <RoundToggle open={isOpen} done={done} />
           <span style={{ color: done ? 'var(--green-ok)' : 'var(--forest)', display: 'flex' }}><FolderIcon /></span>
           <span style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-serif)', fontSize: '20px', fontWeight: 400, letterSpacing: '0.01em', color: done ? 'var(--green-ok)' : 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -251,9 +255,9 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
           </span>
         </div>
         {isOpen && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '8px 12px 12px 28px', borderTop: '1px solid var(--hairline)' }}>
+          <div style={{ borderTop: '1px solid var(--hairline)' }}>
             {foldersIn(f.id).map(sf => renderFolder(sf, depth + 1))}
-            {groupsIn(f.id).map(renderGroup)}
+            {groupsIn(f.id).map(g => renderGroup(g, depth))}
           </div>
         )}
       </div>
@@ -298,7 +302,7 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
     );
   }
 
-  const card: React.CSSProperties = { background: 'var(--canvas)', border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', padding: '14px 16px', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' };
+  const runRow: React.CSSProperties = { padding: '10px 0', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' };
   const listTop = (
     <>
         {(() => {
@@ -313,7 +317,7 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
         {groups.length === 0 && <p style={{ color: 'var(--muted)', fontSize: embedQuiz ? '13px' : '14px', ...(embedQuiz ? { margin: 0 } : {}) }}>{selected ? 'Ta kviz še ni bil rešen.' : 'Noben kviz še ni bil rešen.'}</p>}
     </>
   );
-  if (embedQuiz) return <div style={{ fontFamily: 'var(--font-sans)', display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 0' }}>{listTop}{groups.map(renderGroup)}</div>;
+  if (embedQuiz) return <div style={{ fontFamily: 'var(--font-sans)', display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 0' }}>{listTop}{groups.map(g => renderGroup(g))}</div>;
   return (
     <div>
       <div style={{ background: 'var(--forest)', padding: '28px 32px 24px' }}>
@@ -329,15 +333,17 @@ export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
       </div>
       <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '24px 32px 64px', fontFamily: 'var(--font-sans)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {listTop}
+        <div style={groups.length ? { border: '1px solid var(--hairline)', borderBottom: 'none', borderRadius: 'var(--r-md)', background: 'var(--canvas)', overflow: 'hidden' } : undefined}>
         {selected || !lib.folders.some(f => groups.some(g => g.folderId && inFolder(g.folderId, f.id)))
-          ? groups.map(renderGroup)
+          ? groups.map(g => renderGroup(g))
           : (
             <>
               {foldersIn(null).map(f => renderFolder(f, 0))}
-              {groupsIn(null).length > 0 && <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)', margin: '10px 0 0 4px' }}>Brez mape</div>}
-              {groupsIn(null).map(renderGroup)}
+              {groupsIn(null).length > 0 && <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)', background: 'var(--cream)', borderBottom: '1px solid var(--hairline)', padding: '8px 20px' }}>Brez mape</div>}
+              {groupsIn(null).map(g => renderGroup(g))}
             </>
           )}
+        </div>
       </div>
     </div>
   );
