@@ -93,6 +93,18 @@ export default function QuizLibrary() {
     if (ready && location.hash.startsWith('#kviz-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
   }, [ready]);
 
+  // ime kviza: klik odpre kviz (s kratkim zamikom, da ga dvoklik lahko prekliče), dvoklik ga preimenuje
+  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopClick = () => { if (clickTimer.current) clearTimeout(clickTimer.current); clickTimer.current = null; };
+  useEffect(() => stopClick, []);
+  const titleClick = (e: React.MouseEvent, id: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.detail === 0) return; // nov zavihek ali tipkovnica: običajna povezava
+    e.preventDefault();
+    stopClick();
+    if (e.detail === 1) clickTimer.current = setTimeout(() => router.push(`/kvizi/${id}`), 280);
+  };
+  const titleDoubleClick = (e: React.MouseEvent, id: string) => { e.preventDefault(); stopClick(); setRenaming(id); };
+
   const guard = (fn: () => void) => {
     try { setError(null); fn(); }
     catch (e) { setError(e instanceof QuizStorageFullError ? e.message : 'Shranjevanje ni uspelo.'); }
@@ -139,17 +151,7 @@ export default function QuizLibrary() {
     const showResults = openResults.has(q.id);
     const incomplete = q.questions.filter(x => questionProblems(x).length > 0).length;
                   const maxPoints = q.questions.reduce((s, x) => s + x.points, 0);
-                  return (
-                    <div key={q.id} id={`kviz-${q.id}`} style={{ borderBottom: '1px solid var(--hairline)', background: done ? DONE_BG : 'var(--canvas)', transition: 'background 0.2s' }}>
-                    <div
-                      draggable
-                      onDragStart={e => { dragQuizId.current = q.id; setDraggingQuiz(q.id); e.dataTransfer.effectAllowed = 'move'; }}
-                      onDragEnd={() => { dragQuizId.current = null; setDraggingQuiz(null); setDragOverFolder(null); }}
-                      title="Povleci na mapo (zgoraj ali v seznamu), da premakneš kviz vanjo"
-                      style={{ padding: `11px 20px 11px ${indent(depth)}px`, display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', cursor: 'grab', opacity: draggingQuiz === q.id ? 0.4 : 1 }}>
-                      <span style={{ color: 'var(--muted)', flexShrink: 0, alignSelf: 'flex-start', marginTop: '3px' }}><GripIcon /></span>
-                      <Link href={`/kvizi/${q.id}`} draggable={false} style={{ flex: '1 1 200px', minWidth: 0, textDecoration: 'none' }}>
-                        <div style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', fontWeight: 500, color: done ? 'var(--green-ok)' : 'var(--ink)' }}>{q.title || 'Brez naslova'}</div>
+                  const meta = (
                         <div style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }}>
                           {questionsLabel(q.questions.length)} · {pointsLabel(maxPoints)} · ustvarjen {dateTimeLabel(q.createdAt)}{q.updatedAt - q.createdAt > 60000 && ` · spremenjen ${dateTimeLabel(q.updatedAt)}`}
                           {' · '}
@@ -157,7 +159,30 @@ export default function QuizLibrary() {
                             ? <span style={{ color: '#b7791f' }}>⚠ nedokončano: {incomplete}</span>
                             : <span style={{ color: 'var(--green-ok)' }}>✓ pripravljen</span>}
                         </div>
+                  );
+                  return (
+                    <div key={q.id} id={`kviz-${q.id}`} style={{ borderBottom: '1px solid var(--hairline)', background: done ? DONE_BG : 'var(--canvas)', transition: 'background 0.2s' }}>
+                    <div
+                      draggable={renaming !== q.id}
+                      onDragStart={e => { dragQuizId.current = q.id; setDraggingQuiz(q.id); e.dataTransfer.effectAllowed = 'move'; }}
+                      onDragEnd={() => { dragQuizId.current = null; setDraggingQuiz(null); setDragOverFolder(null); }}
+                      title="Povleci na mapo (zgoraj ali v seznamu), da premakneš kviz vanjo"
+                      style={{ padding: `11px 20px 11px ${indent(depth)}px`, display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', cursor: 'grab', opacity: draggingQuiz === q.id ? 0.4 : 1 }}>
+                      <span style={{ color: 'var(--muted)', flexShrink: 0, alignSelf: 'flex-start', marginTop: '3px' }}><GripIcon /></span>
+                      {renaming === q.id ? (
+                        <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                          <input autoFocus defaultValue={q.title} aria-label="Ime kviza" onFocus={e => e.currentTarget.select()}
+                            onBlur={e => { const t = e.currentTarget.value.trim(); if (t && t !== q.title) guard(() => lib.updateQuiz(q.id, { title: t })); setRenaming(null); }}
+                            onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.value = q.title; if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }}
+                            style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'var(--font-sans)', fontSize: '13px', fontWeight: 500, color: 'var(--ink)', background: '#fff', border: '1px solid var(--hairline)', borderRadius: 'var(--r-sm)', padding: '4px 6px' }} />
+                          {meta}
+                        </div>
+                      ) : (
+                      <Link href={`/kvizi/${q.id}`} draggable={false} style={{ flex: '1 1 200px', minWidth: 0, textDecoration: 'none' }}>
+                        <div title="Klik: odpri · dvoklik: preimenuj" onClick={e => titleClick(e, q.id)} onDoubleClick={e => titleDoubleClick(e, q.id)} style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', fontWeight: 500, color: done ? 'var(--green-ok)' : 'var(--ink)' }}>{q.title || 'Brez naslova'}</div>
+                        {meta}
                       </Link>
+                      )}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', flexShrink: 0, maxWidth: '100%' }}>
                         <select value={q.folderId ?? ''} title="Premakni v mapo"
                           onChange={e => guard(() => lib.updateQuiz(q.id, { folderId: e.target.value || null }))}
