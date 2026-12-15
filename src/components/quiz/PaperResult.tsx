@@ -15,7 +15,7 @@ import { Rich } from '@/components/tasks/ui';
 type Result =
   | { status: 'not_found' }
   | { status: 'open'; title: string }
-  | { status: 'ended'; title: string; className: string; name: string; createdAt: string; quiz: { questions: Question[] }; paper: PaperInfo; answers: Record<string, string>;
+  | { status: 'ended'; title: string; className: string; name: string; createdAt: string; quiz: { questions: Question[]; excluded?: string[] }; paper: PaperInfo; answers: Record<string, string>;
       /** anonimni odgovori vseh sodelujočih učencev (za povprečje razreda in porazdelitev); starejša različica funkcije jih nima */
       classAnswers?: Record<string, string>[] };
 
@@ -51,7 +51,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
   if (error) return msg('Rezultata ni bilo mogoče naložiti.', error);
   if (!res) return msg('Nalagam …');
   if (res.status === 'not_found') return msg('Rezultata ni mogoče najti.', 'Preveri, ali si skeniral QR kodo na svojem listu.');
-  if (res.status === 'open') return msg(res.title, 'Kviz še ni zaključen. Rezultati bodo vidni, ko ga učitelj zaključi.');
+  if (res.status === 'open') return msg(res.title, 'Kviz še ni zaključen. Rešitve in rezultati bodo vidni, ko ga učitelj zaključi.');
 
   const { paper, answers } = res;
   // naloge, ki jih skener ne prebere: točke vpiše učitelj (štejejo v rezultat)
@@ -64,6 +64,8 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
   const sc = scoreAnswers(quiz, answers);
   /** list tega učenca ni bil skeniran: prazna vrstica (– / največ točk), ostalo kot pri drugih */
   const took = Object.keys(answers).length > 0;
+  /** ročno točkovane naloge, ki jih učitelj še ni pregledal: rezultat še ni dokončen */
+  const pending = took ? manualCells.filter(({ q }) => !quiz.excluded?.includes(q.id) && manualPoints(q, answers[q.id]) === null).map(m => m.c.n) : [];
   const freeCount = lay.free.filter(c => !manualQs.some(q => q.id === c.item.id)).length;
   const cls = res.classAnswers ?? [];
   /** verzija B z drugimi nalogami: besedilo in rešitev naloge, kot jo je imel učenec */
@@ -111,7 +113,7 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
                 <b>{formatNumber(sc.points)}</b><span style={{ color: 'var(--muted)' }}> / {formatNumber(sc.maxPoints)}</span>
                 <b style={{ marginLeft: '10px', color: gradeColor(sc.percent) }}>{formatNumber(sc.percent)} %</b>
               </>) : (
-                <span style={{ color: 'var(--muted)' }}>– / {formatNumber(sc.maxPoints)} <span style={{ fontSize: '13px' }}>(list ni bil pregledan)</span></span>
+                <span style={{ color: 'var(--muted)' }}>– / {formatNumber(sc.maxPoints)} <span style={{ fontSize: '13px' }}>(rezultat še ni vnesen)</span></span>
               )}
             </div>
           </div>
@@ -124,7 +126,12 @@ export default function PaperResult({ sessionId, studentId }: { sessionId: strin
         </div>
         {!took && (
           <p style={{ fontSize: '14px', color: '#1f4f8a', background: '#e9f1fb', border: '1px solid #c8d6e8', borderRadius: 'var(--r-sm)', padding: '8px 12px', margin: '0 0 12px', lineHeight: 1.5 }}>
-            Tvoj list ni bil skeniran, zato rezultata ni. Spodaj so <b>pravilni odgovori za tvoj list</b> (številke in črke so take kot na tvojem listu) — preveri se sam.
+            Tvoj rezultat še ni vnesen — preveri kasneje z isto QR kodo. Spodaj so že <b>pravilni odgovori za tvoj list</b> (številke in črke so take kot na tvojem listu) — preveri se sam.
+          </p>
+        )}
+        {pending.length > 0 && (
+          <p style={{ fontSize: '14px', color: '#8a5a00', background: '#fdf6e3', border: '1px solid #ecd9a8', borderRadius: 'var(--r-sm)', padding: '8px 12px', margin: '0 0 12px', lineHeight: 1.5 }}>
+            Rezultat še ni dokončen: {pending.length === 1 ? 'naloga' : 'naloge'} {pending.join(', ')} še {pending.length === 1 ? 'ni pregledana' : 'niso pregledane'} in zgoraj {pending.length === 1 ? 'šteje' : 'štejejo'} 0 točk.
           </p>
         )}
         {/* ✓ pri pravilnih, rdeča črka pravilnega odgovora pri napačnih — v vrstnem redu tvojega lista */}

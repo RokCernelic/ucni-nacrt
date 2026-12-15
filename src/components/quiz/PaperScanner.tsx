@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { joinChannel, joinStatsChannel, setManualPoints, loadExcluded } from '@/lib/quiz/sessionApi';
-import { loadPaperSession, savePaperAnswers, isPaperOpen, paperScannedAt, loadStudentAnswers, assignPaperSheet, type PaperSession } from '@/lib/quiz/paperSession';
+import { loadPaperSession, savePaperAnswers, paperScannedAt, loadStudentAnswers, assignPaperSheet, type PaperSession } from '@/lib/quiz/paperSession';
 import { frameGeometry, parseToken, type FrameGeometry, type SheetLayout, type LayoutItem, paperLayout, SHARED_SHEET } from '@/lib/quiz/printSheet';
 import { toGray, locate, readLocated, project, type SheetReading } from '@/lib/quiz/omr';
 
@@ -73,16 +73,6 @@ export default function PaperScanner() {
   const setLandscape = (v: boolean) => { setLandscapeState(v); try { localStorage.setItem('skener-lezece', v ? '1' : '0'); } catch { /* ignore */ } };
   const paused = useRef(false);
   useEffect(() => { paused.current = !!hit; }, [hit]);
-
-  /** Ali je seja še odprta (učitelj je ni ročno končal)? Rezultat velja nekaj sekund, da ne preverjamo ob vsaki sličici. */
-  const openCache = useRef(new Map<string, { t: number; open: boolean }>());
-  const sessionOpen = useCallback(async (id: string, fresh = false) => {
-    const c = openCache.current.get(id);
-    if (!fresh && c && Date.now() - c.t < 4000) return c.open;
-    const open = await isPaperOpen(id);
-    openCache.current.set(id, { t: Date.now(), open });
-    return open;
-  }, []);
 
   const getSession = useCallback((id: string) => {
     let p = sessions.current.get(id);
@@ -169,7 +159,6 @@ export default function PaperScanner() {
               const sv = sharedKey ? paper?.variants?.[tok.studentId] : undefined;
               const st = sharedKey ? (paper ? { student_id: '', name: sv && sv !== 'X' ? `List ${sv}` : 'Skupni list' } : undefined) : s.students.find(x => x.student_id === tok.studentId);
               if (!paper || !st) setStatus('List ne pripada nobeni od tvojih sej.');
-              else if (!(await sessionOpen(tok.sessionId))) setStatus('Ta seja je končana — skeniranje ni več mogoče.');
               else {
                 const layout = paperLayout(paper, tok.studentId);
                 const geom = frameGeometry(layout, true);
@@ -239,7 +228,7 @@ export default function PaperScanner() {
     };
     void tick();
     return () => { stop = true; clearTimeout(timer); };
-  }, [running, getSession, sessionOpen]);
+  }, [running, getSession]);
 
   // točkovanje prebranega lista
   const score = hit ? hit.layout.choice.map((c, i) => {
@@ -301,11 +290,6 @@ export default function PaperScanner() {
     if (manualBad.length) { setError(`Točke pri nalogi ${manualBad.map(m => m.n).join(', ')} niso veljavne (od 0 do največ točk naloge).`); return; }
     setBusy(true); setError(null);
     try {
-      if (!(await sessionOpen(hit.sessionId, true))) {
-        setError('Ta seja je bila medtem končana — rezultat ni shranjen.');
-        setHit(null); lastSig.current = { s: '', n: 0 };
-        return;
-      }
       const s = await getSession(hit.sessionId);
       // skupni list: učenec dobi verzijo in vrstni red tega lista (za rezultate in njegovo stran z rezultatom)
       if (hit.shared) s.session.paper = await assignPaperSheet(hit.sessionId, hit.studentId, hit.sheetKey);

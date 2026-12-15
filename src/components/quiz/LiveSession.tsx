@@ -278,9 +278,9 @@ export function SessionResults({ session, students, answers, teacher, teacherAns
 }) {
   const [deleting, setDeleting] = useState(false);
   const [ending, setEnding] = useState(false);
-  /** Konča izvedbo (natisnjen kviz: konec skeniranja) — s potrditvijo. */
+  /** Konča izvedbo (natisnjen kviz: učenci vidijo rešitve, skeniranje je še mogoče) — s potrditvijo. */
   const endHere = async () => {
-    if (!confirm(session.paper ? 'Končam izvedbo? Skeniranje listov ne bo več mogoče.' : 'Končam izvedbo? Učenci ne bodo mogli več odgovarjati.')) return;
+    if (!confirm(session.paper ? 'Končam izvedbo?\n\nUčenci bodo s QR kodo na listu videli rešitve in svoj rezultat. Liste lahko skeniraš in točke vpišeš tudi kasneje.' : 'Končam izvedbo? Učenci ne bodo mogli več odgovarjati.')) return;
     setEnding(true);
     try { await updateSession(session.id, { status: 'ended', ended_at: new Date().toISOString() }); window.location.reload(); }
     catch (e) { alert(`Končanje ni uspelo: ${e instanceof Error ? e.message : String(e)}`); setEnding(false); }
@@ -527,7 +527,7 @@ export function SessionResults({ session, students, answers, teacher, teacherAns
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {session.status === 'open' && (
             <button onClick={() => void endHere()} disabled={ending}
-              title={session.paper ? 'Konča izvedbo: skeniranje listov ne bo več mogoče, učenci lahko s QR kodo vidijo rezultate' : 'Konča izvedbo: učenci ne morejo več odgovarjati'}
+              title={session.paper ? 'Konča izvedbo: učenci s QR kodo vidijo rešitve in rezultate; liste lahko skeniraš tudi kasneje' : 'Konča izvedbo: učenci ne morejo več odgovarjati'}
               style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', fontWeight: 600, color: '#c0392b', background: '#fff', border: '1px solid #c0392b', borderRadius: 'var(--r-sm)', padding: '9px 16px', cursor: 'pointer', whiteSpace: 'nowrap', opacity: ending ? 0.5 : 1 }}>
               {ending ? 'Končujem …' : '■ Končaj'}
             </button>
@@ -801,7 +801,7 @@ export default function LiveSession({ sessionId }: { sessionId: string }) {
 
   const live = isLive(session);
   const endSession = () => {
-    if (confirm(session.paper ? 'Končam sejo? Skeniranje listov ne bo več mogoče.' : 'Končam sejo? Učenci ne bodo mogli več odgovarjati.')) void act({ status: 'ended', ended_at: new Date().toISOString() });
+    if (confirm(session.paper ? 'Končam sejo?\n\nUčenci bodo s QR kodo na listu videli rešitve in svoj rezultat. Liste lahko skeniraš in točke vpišeš tudi kasneje.' : 'Končam sejo? Učenci ne bodo mogli več odgovarjati.')) void act({ status: 'ended', ended_at: new Date().toISOString() });
   };
 
   // ── konec seje: podrobni rezultati ──
@@ -810,7 +810,7 @@ export default function LiveSession({ sessionId }: { sessionId: string }) {
       <>
         {live && (
           <div style={{ background: '#eef6ee', borderBottom: '1px solid #bfe3c0', padding: '10px 32px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--ink)', display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ flex: 1 }}>🖨 Natisnjen kviz — seja je odprta in skeniranje deluje, dokler je ne končaš. Vsak nov sken lista prepiše prejšnjega.</span>
+            <span style={{ flex: 1 }}>🖨 Natisnjen kviz — ko sejo končaš, učenci s QR kodo vidijo rešitve in rezultate. Liste lahko skeniraš pred koncem ali po njem; vsak nov sken lista prepiše prejšnjega.</span>
             <Link href="/kvizi/skener" style={{ color: 'var(--forest)', fontWeight: 600 }}>📷 Skener</Link>
             <button onClick={endSession} style={{ fontSize: '12px', fontWeight: 500, color: '#c0392b', background: 'transparent', border: '1px solid #e0b4ae', borderRadius: 'var(--r-sm)', padding: '5px 12px', cursor: 'pointer' }}>Končaj sejo</button>
           </div>

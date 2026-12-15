@@ -33,7 +33,7 @@ export default function ActiveSessions() {
   }, [refresh]);
 
   const end = async (a: ActiveSession) => {
-    if (!confirm(`Končam sejo »${titleOf(a)}« (${a.session.class_name})? ${a.session.paper ? 'Skeniranje listov ne bo več mogoče.' : 'Učenci ne bodo mogli več odgovarjati.'}`)) return;
+    if (!confirm(`Končam sejo »${titleOf(a)}« (${a.session.class_name})? ${a.session.paper ? 'Učenci bodo s QR kodo na listu videli rešitve in svoj rezultat. Liste lahko skeniraš in točke vpišeš tudi kasneje.' : 'Učenci ne bodo mogli več odgovarjati.'}`)) return;
     try {
       await updateSession(a.session.id, { status: 'ended', ended_at: new Date().toISOString() });
       refresh();

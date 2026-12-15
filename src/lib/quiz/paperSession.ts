@@ -59,7 +59,7 @@ const textB = (items: PrintItem[], itemsB?: PrintItem[]) => {
 const code = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 
 /**
- * Ustvari sejo za natisnjen kviz (odprta, dokler je učitelj ročno ne konča; brez naprav): odgovori iz skenerja gredo v iste
+ * Ustvari sejo za natisnjen kviz (brez naprav; ko jo učitelj konča, učenci s QR kodo vidijo rešitve in rezultate, listi pa se lahko skenirajo tudi potem): odgovori iz skenerja gredo v iste
  * tabele kot pri kvizu v živo, zato je statistika skupna. V posnetek vprašanj gredo le izbirna
  * z eno pravilno možnostjo (samodejno točkovanje); ostalo učitelj pregleda ročno.
  */
@@ -162,13 +162,6 @@ export async function paperScannedAt(sessionId: string, studentId: string): Prom
   const { data } = await getSupabaseBrowserClient().from('quiz_session_students').select('submitted_at')
     .eq('session_id', sessionId).eq('student_id', studentId).maybeSingle();
   return (data as { submitted_at: string | null } | null)?.submitted_at ?? null;
-}
-
-/** Ali je seja natisnjenega kviza še odprta (skeniranje dovoljeno)? Po ročnem koncu seje skeniranje ni več mogoče. */
-export async function isPaperOpen(sessionId: string): Promise<boolean> {
-  const { data, error } = await getSupabaseBrowserClient().from('quiz_sessions').select('status').eq('id', sessionId).single();
-  if (error) throw new Error(error.message);
-  return data?.status === 'open';
 }
 
 /**
