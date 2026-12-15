@@ -299,10 +299,11 @@ async function fetchAllBySession<T>(table: 'quiz_session_students' | 'quiz_answe
 /** Ali je učenec sodeloval: povezal napravo (kviz v živo) ali oddal odgovore (natisnjen kviz, skener). */
 export const participated = (s: { device_id: string | null; submitted_at: string | null }) => !!s.device_id || !!s.submitted_at;
 
-/** Vse seje učitelja (tudi za kvize, ki so že izbrisani — posnetek vprašanj je v seji). */
-export async function loadAllHistory() {
+/** Vse seje učitelja (tudi za kvize, ki so že izbrisani — posnetek vprašanj je v seji); s `quizId` le izvedbe tega kviza. */
+export async function loadAllHistory(quizId?: string) {
   const sb = getSupabaseBrowserClient();
-  const { data, error } = await sb.from('quiz_sessions').select('*').order('created_at', { ascending: false });
+  const all = sb.from('quiz_sessions').select('*');
+  const { data, error } = await (quizId ? all.eq('quiz_id', quizId) : all).order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
   const sessions = ((data ?? []) as QuizSession[]).map(withManualQuestions);
   const ids = sessions.map(s => s.id);

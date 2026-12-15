@@ -29,13 +29,16 @@ function FolderIcon() {
   );
 }
 
-/** Kvizi → Rezultati: vsaka izvedba kviza (seja) posebej; ?k=kviz filtrira, ?s=seja odpre podrobne rezultate. */
-export default function QuizStats() {
+/** Kvizi → Rezultati: vsaka izvedba kviza (seja) posebej; ?k=kviz filtrira, ?s=seja odpre podrobne rezultate.
+ * `embedQuiz`: le izvedbe tega kviza brez glave strani (razprto pri kvizu v podmeniju Kvizi). */
+export default function QuizStats({ embedQuiz }: { embedQuiz?: string } = {}) {
   const { user, loading } = useAuth();
   const lib = useQuizLibrary();
   const search = useSearchParams();
-  const selected = search.get('k');
-  const sessionId = search.get('s');
+  const selected = embedQuiz ?? search.get('k');
+  const sessionId = embedQuiz ? null : search.get('s');
+  /** izvedba je bila odprta iz podmenija Kvizi: povezava nazaj vodi tja */
+  const fromLibrary = search.get('od') === 'kvizi';
   const [showEmpty, setShowEmpty] = useState(false);
   const [openQuizzes, setOpenQuizzes] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem('rezultati-odprti') ?? '[]')); } catch { return new Set(); }
@@ -69,16 +72,17 @@ export default function QuizStats() {
   useEffect(() => {
     if (!user) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const load = () => loadAllHistory().then(setData).catch(e => setError(e instanceof Error ? e.message : String(e)));
+    const load = () => loadAllHistory(embedQuiz).then(setData).catch(e => setError(e instanceof Error ? e.message : String(e)));
     void load();
     // v živo: skener po vsakem shranjenem listu pošlje ping (več hitrih pingov združimo)
-    const ch = joinStatsChannel(user.id, () => { if (timer) clearTimeout(timer); timer = setTimeout(() => void load(), 600); });
+    // (razprto pri kvizu: brez kanala, ker je lahko razprtih več kvizov hkrati — zadošča redno osveževanje)
+    const ch = embedQuiz ? null : joinStatsChannel(user.id, () => { if (timer) clearTimeout(timer); timer = setTimeout(() => void load(), 600); });
     const onFocus = () => { if (document.visibilityState === 'visible') void load(); };
     document.addEventListener('visibilitychange', onFocus);
     // tekoči kvizi na tablicah ne pošiljajo pingov: osveži vsakih 20 s, ko je stran vidna
     const poll = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20000);
-    return () => { ch.close(); if (timer) clearTimeout(timer); clearInterval(poll); document.removeEventListener('visibilitychange', onFocus); };
-  }, [user]);
+    return () => { ch?.close(); if (timer) clearTimeout(timer); clearInterval(poll); document.removeEventListener('visibilitychange', onFocus); };
+  }, [user, embedQuiz]);
 
   // vsaka izvedba (seja) je svoj vnos: končane, nezaključene in tekoče
   const rows = useMemo(() => {
@@ -134,6 +138,7 @@ export default function QuizStats() {
     });
   }, [rows, selected, showEmpty, lib.quizzes]);
 
+  if (embedQuiz && (error || !data)) return <p style={{ margin: 0, fontFamily: 'var(--font-sans)', fontSize: '13px', padding: '6px 0', color: error ? '#c0392b' : 'var(--muted)' }}>{error ?? 'Nalagam rezultate …'}</p>;
   if (loading) return null;
   if (!user) return <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px' }}><p style={{ color: 'var(--muted)' }}>Za rezultate se <Link href="/login" style={{ color: 'var(--forest)' }}>prijavite</Link>.</p></div>;
   if (error) return <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px' }}><p style={{ color: '#c0392b', fontFamily: 'var(--font-sans)' }}>{error}</p></div>;
@@ -142,8 +147,8 @@ export default function QuizStats() {
   const renderGroup = (g: (typeof groups)[number]) => {
           const isOpen = !!selected || openQuizzes.has(g.key);
           return (
-            <div key={g.key} style={{ border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', background: 'var(--canvas)', overflow: 'hidden' }}>
-              <div onClick={() => !selected && toggleQuiz(g.key)}
+            <div key={g.key} style={embedQuiz ? undefined : { border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', background: 'var(--canvas)', overflow: 'hidden' }}>
+              {!embedQuiz && <div onClick={() => !selected && toggleQuiz(g.key)}
                 style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '12px 16px', cursor: selected ? 'default' : 'pointer', background: !g.open ? DONE_BG : 'transparent', transition: 'background 0.2s' }}>
                 <RoundToggle open={isOpen} done={!g.open} />
                 <div style={{ flex: '1 1 240px', minWidth: 0 }}>
@@ -159,11 +164,12 @@ export default function QuizStats() {
                 </div>
                 <div style={{ fontSize: '13px', color: 'var(--muted)' }}>{g.people} rezultatov</div>
                 <div style={{ fontSize: '20px', fontWeight: 700, color: pctColor(g.avg), minWidth: '64px', textAlign: 'right' }}>{g.avg === null ? '—' : `${g.avg} %`}</div>
-              </div>
+              </div>}
               {isOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '8px 12px 12px 34px', borderTop: '1px solid var(--hairline)' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: embedQuiz ? 0 : '6px', ...(embedQuiz ? {} : { padding: '8px 12px 12px 34px', borderTop: '1px solid var(--hairline)' }) }}>
                   {g.rows.some(r => r.people > 0) && (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap', ...(embedQuiz ? { padding: '6px 0 8px' } : {}) }}>
+                      {embedQuiz && <span style={{ flex: '1 1 auto', fontSize: '13px', color: 'var(--muted)' }}>Rezultatov: {g.people} · povprečje <b style={{ color: pctColor(g.avg) }}>{g.avg === null ? '—' : `${g.avg} %`}</b></span>}
                       <label title="Na izpisu namesto imena in priimka okrajšave (npr. Janez Lojze Novak → JL. No.)"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--muted)', cursor: 'pointer' }}>
                         <input type="checkbox" checked={anon} onChange={e => setAnon(e.target.checked)} /> zakrij imena
@@ -189,9 +195,9 @@ export default function QuizStats() {
                     document.body,
                   )}
                   {g.rows.map(r => (
-              <Link key={r.s.id} href={`/kvizi/statistika?${selected ? `k=${encodeURIComponent(selected)}&` : ''}s=${r.s.id}`} style={card}>
+              <Link key={r.s.id} href={`/kvizi/statistika?${selected ? `k=${encodeURIComponent(selected)}&` : ''}s=${r.s.id}${embedQuiz ? '&od=kvizi' : ''}`} style={embedQuiz ? { ...card, background: 'transparent', border: 'none', borderTop: '1px solid var(--hairline)', borderRadius: 0, padding: '10px 0' } : card}>
                 <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                  <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--ink)' }}>
+                  <div style={{ fontSize: embedQuiz ? '13px' : '14px', fontWeight: embedQuiz ? 500 : 600, color: 'var(--ink)' }}>
                     {r.s.class_name} · {dateTimeLabel(r.s.created_at)}
                     {r.live ? <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--green-ok)', marginLeft: '8px' }}>● v teku</span>
                       : r.open ? <span style={{ fontSize: '11px', fontWeight: 600, color: '#b7791f', marginLeft: '8px' }}>nezaključeno</span>
@@ -258,7 +264,7 @@ export default function QuizStats() {
   const shown = selected ? rows.filter(r => r.key === selected) : rows;
 
   // ena izvedba: podrobni rezultati (iz seznama ali z gumba »Rezultati«, če ima kviz samo eno izvedbo)
-  const one = sessionId ? rows.find(r => r.s.id === sessionId) : selected && shown.length === 1 ? shown[0] : null;
+  const one = embedQuiz ? null : sessionId ? rows.find(r => r.s.id === sessionId) : selected && shown.length === 1 ? shown[0] : null;
   if (one) {
     const s = one.s;
     const students: SessionStudent[] = data.studentsBySession.get(s.id) ?? [];
@@ -286,13 +292,28 @@ export default function QuizStats() {
     } : undefined;
     return (
       <SessionResults session={s} students={students} answers={answers} teacher={null} teacherAnswers={[]} overall={overall}
-        back={sessionId && shown.length > 1 ? { href: listHref, label: '← Izvedbe tega kviza' } : { href: '/kvizi/statistika', label: '← Rezultati' }}
+        back={fromLibrary ? { href: `/kvizi#kviz-${one.key}`, label: '← Kvizi' } : sessionId && shown.length > 1 ? { href: listHref, label: '← Izvedbe tega kviza' } : { href: '/kvizi/statistika', label: '← Rezultati' }}
         subtitle={`${s.class_name} · ${s.paper ? 'natisnjeno' : 'v živo'} · izvedba ${dateTimeLabel(s.created_at)} · ${status} · ${questionsLabel(one.nQ)} · ${pointsLabel(one.maxPts)}${one.quizCreated ? ` · kviz ustvarjen ${dateTimeLabel(one.quizCreated)}` : ''}`}
         note={one.deleted ? 'Kviz je izbrisan — rezultati so ohranjeni.' : undefined} />
     );
   }
 
   const card: React.CSSProperties = { background: 'var(--canvas)', border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', padding: '14px 16px', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' };
+  const listTop = (
+    <>
+        {(() => {
+          const empty = rows.filter(r => (!selected || r.key === selected) && !r.people && !r.open).length;
+          return empty > 0 && (
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--muted)', cursor: 'pointer', marginBottom: '4px' }}>
+              <input type="checkbox" checked={showEmpty} onChange={e => setShowEmpty(e.target.checked)} />
+              pokaži tudi izvedbe brez rezultatov ({empty}) — npr. poskusni tiski, ki niso bili skenirani
+            </label>
+          );
+        })()}
+        {groups.length === 0 && <p style={{ color: 'var(--muted)', fontSize: embedQuiz ? '13px' : '14px', ...(embedQuiz ? { margin: 0 } : {}) }}>{selected ? 'Ta kviz še ni bil rešen.' : 'Noben kviz še ni bil rešen.'}</p>}
+    </>
+  );
+  if (embedQuiz) return <div style={{ fontFamily: 'var(--font-sans)', display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 0' }}>{listTop}{groups.map(renderGroup)}</div>;
   return (
     <div>
       <div style={{ background: 'var(--forest)', padding: '28px 32px 24px' }}>
@@ -307,16 +328,7 @@ export default function QuizStats() {
         </div>
       </div>
       <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '24px 32px 64px', fontFamily: 'var(--font-sans)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {(() => {
-          const empty = rows.filter(r => (!selected || r.key === selected) && !r.people && !r.open).length;
-          return empty > 0 && (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--muted)', cursor: 'pointer', marginBottom: '4px' }}>
-              <input type="checkbox" checked={showEmpty} onChange={e => setShowEmpty(e.target.checked)} />
-              pokaži tudi izvedbe brez rezultatov ({empty}) — npr. poskusni tiski, ki niso bili skenirani
-            </label>
-          );
-        })()}
-        {groups.length === 0 && <p style={{ color: 'var(--muted)', fontSize: '14px' }}>{selected ? 'Ta kviz še ni bil rešen.' : 'Noben kviz še ni bil rešen.'}</p>}
+        {listTop}
         {selected || !lib.folders.some(f => groups.some(g => g.folderId && inFolder(g.folderId, f.id)))
           ? groups.map(renderGroup)
           : (

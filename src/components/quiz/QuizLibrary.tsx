@@ -1,8 +1,8 @@
 'use client';
 
-import RoundToggle, { DONE_BG } from '@/components/RoundToggle';
+import RoundToggle, { DONE_BG, GripIcon, ChevronIcon, sectionHead } from '@/components/RoundToggle';
 import { offerUndo, snapshotStorage } from '@/lib/undoStore';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
@@ -11,10 +11,13 @@ import { useQuizLibrary, QuizStorageFullError } from '@/hooks/useQuizLibrary';
 import { questionProblems } from '@/lib/quiz/scoring';
 import { deleteEmptySessionsOfQuiz, loadQuizRunStatus } from '@/lib/quiz/sessionApi';
 import { questionsLabel, pointsLabel, dateTimeLabel } from '@/lib/quiz/format';
+import QuizStats from '@/components/quiz/QuizStats';
 import StartSessionDialog from '@/components/quiz/StartSessionDialog';
 import type { Quiz, QuizFolder } from '@/lib/quiz/types';
 
 const OPEN_KEY = 'kvizi-odprte-mape'; // localStorage (le ta naprava): katere mape so razprte
+
+const RESULTS_KEY = 'kvizi-odprti-rezultati'; // localStorage: pri katerih kvizih so razprti rezultati
 
 const btn = (primary = false): React.CSSProperties => ({
   fontFamily: 'var(--font-sans)', fontSize: '12px', fontWeight: primary ? 600 : 500,
@@ -76,6 +79,20 @@ export default function QuizLibrary() {
     return n;
   });
 
+  const [openResults, setOpenResults] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(RESULTS_KEY) ?? '[]')); } catch { return new Set(); }
+  });
+  const toggleResults = (id: string) => setOpenResults(prev => {
+    const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id);
+    try { localStorage.setItem(RESULTS_KEY, JSON.stringify([...n])); } catch { /* ignore */ }
+    return n;
+  });
+  // vrnitev s podrobnih rezultatov (/kvizi#kviz-…): pomakni se na kviz, iz katerega so bili odprti
+  const ready = !loading && lib.loaded;
+  useEffect(() => {
+    if (ready && location.hash.startsWith('#kviz-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
+  }, [ready]);
+
   const guard = (fn: () => void) => {
     try { setError(null); fn(); }
     catch (e) { setError(e instanceof QuizStorageFullError ? e.message : 'Shranjevanje ni uspelo.'); }
@@ -112,20 +129,26 @@ export default function QuizLibrary() {
     return direct + lib.folders.filter(f => f.parentId === folderId).reduce((n, f) => n + countIn(f.id), 0);
   };
 
-  const card: React.CSSProperties = { background: 'var(--canvas)', border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', padding: '14px 16px' };
+  /** Levi odmik vrstice: vsebina podmape je zamaknjena, sicer so vrstice poravnane kot v učnem načrtu. */
+  const indent = (depth: number) => 20 + depth * 24;
 
-  const renderQuiz = (q: Quiz) => {
+  const renderQuiz = (q: Quiz, depth = 0) => {
+    const run = runs?.get(q.id);
+    const done = !!run && run.runs > 0 && !run.open; // izveden in vse izvedbe zaključene
+    const showResults = openResults.has(q.id);
     const incomplete = q.questions.filter(x => questionProblems(x).length > 0).length;
                   const maxPoints = q.questions.reduce((s, x) => s + x.points, 0);
                   return (
-                    <div key={q.id}
+                    <div key={q.id} id={`kviz-${q.id}`} style={{ borderBottom: '1px solid var(--hairline)', background: done ? DONE_BG : 'var(--canvas)', transition: 'background 0.2s' }}>
+                    <div
                       draggable
                       onDragStart={e => { dragQuizId.current = q.id; setDraggingQuiz(q.id); e.dataTransfer.effectAllowed = 'move'; }}
                       onDragEnd={() => { dragQuizId.current = null; setDraggingQuiz(null); setDragOverFolder(null); }}
                       title="Povleci na mapo (zgoraj ali v seznamu), da premakneš kviz vanjo"
-                      style={{ ...card, display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', cursor: 'grab', opacity: draggingQuiz === q.id ? 0.4 : 1 }}>
+                      style={{ padding: `11px 20px 11px ${indent(depth)}px`, display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', cursor: 'grab', opacity: draggingQuiz === q.id ? 0.4 : 1 }}>
+                      <span style={{ color: 'var(--muted)', flexShrink: 0, alignSelf: 'flex-start', marginTop: '3px' }}><GripIcon /></span>
                       <Link href={`/kvizi/${q.id}`} draggable={false} style={{ flex: '1 1 200px', minWidth: 0, textDecoration: 'none' }}>
-                        <div style={{ fontFamily: 'var(--font-sans)', fontSize: '15px', fontWeight: 600, color: 'var(--ink)' }}>{q.title || 'Brez naslova'}</div>
+                        <div style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', fontWeight: 500, color: done ? 'var(--green-ok)' : 'var(--ink)' }}>{q.title || 'Brez naslova'}</div>
                         <div style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }}>
                           {questionsLabel(q.questions.length)} · {pointsLabel(maxPoints)} · ustvarjen {dateTimeLabel(q.createdAt)}{q.updatedAt - q.createdAt > 60000 && ` · spremenjen ${dateTimeLabel(q.updatedAt)}`}
                           {' · '}
@@ -134,7 +157,7 @@ export default function QuizLibrary() {
                             : <span style={{ color: 'var(--green-ok)' }}>✓ pripravljen</span>}
                         </div>
                       </Link>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap', flexShrink: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', flexShrink: 0, maxWidth: '100%' }}>
                         <select value={q.folderId ?? ''} title="Premakni v mapo"
                           onChange={e => guard(() => lib.updateQuiz(q.id, { folderId: e.target.value || null }))}
                           style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--ink)', border: '1px solid var(--hairline)', borderRadius: 'var(--r-sm)', padding: '5px 4px', background: 'var(--canvas)', width: '112px' }}>
@@ -144,7 +167,8 @@ export default function QuizLibrary() {
                         <button style={{ ...btn(), padding: '7px 10px', opacity: incomplete > 0 ? 0.5 : 1 }} disabled={incomplete > 0} title={incomplete > 0 ? 'Najprej dokončaj vsa vprašanja' : 'Zaženi kot projekcijo z razredom ali natisni'}
                           onClick={() => setStarting(q.id)}>Zaženi</button>
                         <Link href={`/kvizi/${q.id}`} style={{ ...btn(), padding: '7px 10px', textDecoration: 'none' }}>Uredi</Link>
-                        <Link href={`/kvizi/statistika?k=${encodeURIComponent(q.id)}`} style={{ ...btn(), padding: '7px 10px', textDecoration: 'none' }} title="Rezultati izvedb tega kviza">Rezultati</Link>
+                        <button onClick={() => toggleResults(q.id)} aria-expanded={showResults} style={{ ...btn(), padding: '7px 10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          title={showResults ? 'Skrij rezultate' : 'Pokaži rezultate izvedb tega kviza'}><ChevronIcon open={showResults} /> Rezultati</button>
                         <button style={{ ...btn(), padding: '7px 10px' }} onClick={() => guard(() => lib.duplicateQuiz(q.id))}>Podvoji</button>
                         <button style={{ ...btn(), padding: '7px 10px', color: '#c0392b', borderColor: '#e0b4ae' }}
                           onClick={() => {
@@ -158,6 +182,15 @@ export default function QuizLibrary() {
                           }}>Izbriši</button>
                       </div>
                     </div>
+                    {showResults && (
+                      <div style={{ borderTop: '1px solid var(--hairline)' }}>
+                        <button onClick={() => toggleResults(q.id)} style={sectionHead(true, indent(depth) + 24)} title="Skrij rezultate"><ChevronIcon open /> Rezultati</button>
+                        <div style={{ padding: `0 20px 6px ${indent(depth) + 24}px`, background: '#fafaf8' }}>
+                          <Suspense fallback={null}><QuizStats embedQuiz={q.id} /></Suspense>
+                        </div>
+                      </div>
+                    )}
+                    </div>
                   );
   };
 
@@ -167,10 +200,10 @@ export default function QuizLibrary() {
     const done = !!runs && inside.length > 0 && inside.every(q => { const r = runs.get(q.id); return !!r && r.runs > 0 && !r.open; });
     const subs = foldersIn(f.id), qs = quizzesIn(f.id);
     return (
-      <div key={f.id} style={{ border: '1px solid var(--hairline)', borderRadius: 'var(--r-md)', background: depth ? 'transparent' : 'var(--canvas)', overflow: 'hidden' }}>
+      <div key={f.id} style={isOpen ? undefined : { borderBottom: '1px solid var(--hairline)' }}>
         <div data-folder-id={f.id} onDragOver={onFolderDragOver} onDragLeave={onFolderDragLeave} onDrop={onFolderDrop}
           onClick={() => { if (renaming !== f.id) toggleFolder(f.id); }}
-          style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', cursor: 'pointer', fontFamily: 'var(--font-sans)',
+          style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: `16px 20px 16px ${indent(depth)}px`, cursor: 'pointer', fontFamily: 'var(--font-sans)',
             background: dragOverFolder === f.id ? '#e9f2ea' : done ? DONE_BG : 'transparent', transition: 'background 0.2s' }}
           title={done ? 'Vsi kvizi v mapi so izvedeni in vse izvedbe zaključene' : undefined}>
           <RoundToggle open={isOpen} done={done} />
@@ -198,10 +231,10 @@ export default function QuizLibrary() {
           </span>
         </div>
         {isOpen && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '8px 12px 12px 28px', borderTop: '1px solid var(--hairline)' }}>
+          <div style={{ borderTop: '1px solid var(--hairline)' }}>
             {subs.map(sf => renderFolder(sf, depth + 1))}
-            {qs.map(q => renderQuiz(q))}
-            {!subs.length && !qs.length && <p style={{ fontSize: '12px', color: 'var(--muted)', margin: 0, fontFamily: 'var(--font-sans)' }}>Mapa je prazna. Kviz premakneš vanjo s povlekom ali z izbirnikom pri kvizu.</p>}
+            {qs.map(q => renderQuiz(q, depth))}
+            {!subs.length && !qs.length && <p style={{ fontSize: '12px', color: 'var(--muted)', margin: 0, padding: `11px 20px 11px ${indent(depth)}px`, borderBottom: '1px solid var(--hairline)', fontFamily: 'var(--font-sans)' }}>Mapa je prazna. Kviz premakneš vanjo s povlekom ali z izbirnikom pri kvizu.</p>}
           </div>
         )}
       </div>
@@ -239,12 +272,12 @@ export default function QuizLibrary() {
             {error && <p style={{ fontSize: '13px', color: '#c0392b', marginBottom: '12px' }}>{error}</p>}
 
             {/* drevo: mape (razpri / skrij) s podmapami in kvizi, nato kvizi brez mape */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={lib.quizzes.length || lib.folders.length ? { border: '1px solid var(--hairline)', borderBottom: 'none', borderRadius: 'var(--r-md)', background: 'var(--canvas)', overflow: 'hidden' } : undefined}>
               {foldersIn(null).map(f => renderFolder(f, 0))}
               {foldersIn(null).length > 0 && quizzesIn(null).length > 0 && (
                 <div data-folder-id="" onDragOver={onFolderDragOver} onDragLeave={onFolderDragLeave} onDrop={onFolderDrop}
                   style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: dragOverFolder === '' ? '#fff' : 'var(--muted)',
-                    background: dragOverFolder === '' ? 'var(--forest)' : 'transparent', borderRadius: 'var(--r-sm)', padding: '10px 4px 2px' }}>
+                    background: dragOverFolder === '' ? 'var(--forest)' : 'var(--cream)', borderBottom: '1px solid var(--hairline)', padding: '8px 20px' }}>
                   Brez mape
                 </div>
               )}
